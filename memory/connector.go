@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"errors"
+	"math/big"
 	"sort"
 	"strconv"
 	"sync"
@@ -105,7 +106,9 @@ func (c *Connector) Symbols(context.Context) ([]connector.SymbolSpec, error) {
 	return out, nil
 }
 
-// Quotes fails on an unknown symbol.
+// Quotes fails on an unknown symbol. This venue's price holds until SetQuote
+// changes it, so it is always of this moment. Over a real broker, pass on the
+// broker's own time of the price and say Fresh only when it is recent.
 func (c *Connector) Quotes(_ context.Context, symbols []string) ([]connector.Quote, error) {
 	c.venue.mu.Lock()
 	defer c.venue.mu.Unlock()
@@ -156,7 +159,8 @@ func (c *Connector) Orders(context.Context) (connector.Book, error) {
 		if o.State != connector.StateWorking {
 			continue
 		}
-		p := connector.PendingOrder{ID: o.ID, Symbol: o.Symbol, Side: o.Side, Kind: o.Kind, Volume: o.Volume, CreatedAt: o.Created, Reference: o.Reference}
+		p := connector.PendingOrder{ID: o.ID, Symbol: o.Symbol, Side: o.Side, Kind: o.Kind, Volume: o.Volume,
+			StopPrice: o.StopPrice, SL: o.SL, TP: o.TP, TIF: o.TIF, ExpiresAt: o.ExpiresAt, CreatedAt: o.Created, Reference: o.Reference}
 		if o.Price != nil {
 			p.Price = *o.Price
 		}
@@ -216,18 +220,19 @@ func (c *Connector) Find(_ context.Context, reference string, _ time.Time) (conn
 // order, Filled only from its executions, everything else Uncertain.
 func (c *Connector) Place(_ context.Context, r connector.OrderRequest) connector.Outcome {
 	time.Sleep(c.faults.HangPlace)
-	if r.Volume.Cmp(minVolume) < 0 || r.Volume.Cmp(maxVolume) > 0 {
-		return connector.Rejected(connector.InvalidVolume, "volume outside 0.01 to 100")
+	if !validVolume(r.Volume) {
+		return connector.Rejected(connector.InvalidVolume, "the volume must be 0.01 to 100 in steps of 0.01")
 	}
 	reference := r.Reference
 	if c.faults.DropReference {
 		reference = ""
 	}
 	o, err := c.venue.Submit(r, reference)
-	if err != nil {
-		return connector.Rejected(connector.SymbolDisabled, err.Error())
-	}
 	switch {
+	case errors.Is(err, ErrUnknownSymbol):
+		return connector.Rejected(connector.SymbolDisabled, err.Error())
+	case err != nil: // the venue refuses before it makes an order
+		return connector.Rejected(connector.RejectOther, err.Error())
 	case c.faults.RejectButLive:
 		return connector.Rejected(connector.RejectOther, "HTTP 503 from the broker (mapped to rejected: wrong)")
 	case c.faults.LoseAnswer:
@@ -237,7 +242,13 @@ func (c *Connector) Place(_ context.Context, r connector.OrderRequest) connector
 	case o.State == connector.StateFilled:
 		return connector.Filled(o.ID, o.Executions, o.PositionID)
 	}
-	return connector.Uncertain("accepted, working")
+	return connector.Uncertain("accepted, " + string(o.State))
+}
+
+// validVolume checks the limits that Symbols reports.
+func validVolume(v connector.Decimal) bool {
+	steps := new(big.Rat).Quo(v.Rat(), minVolume.Rat())
+	return v.Cmp(minVolume) >= 0 && v.Cmp(maxVolume) <= 0 && steps.IsInt()
 }
 
 // Modify changes the stops of a position.
@@ -279,6 +290,9 @@ func (c *Connector) Cancel(_ context.Context, r connector.CancelRequest) connect
 
 // Close never opens or reverses a position.
 func (c *Connector) Close(_ context.Context, r connector.CloseRequest) connector.Outcome {
+	if !validVolume(r.Volume) {
+		return connector.Rejected(connector.InvalidVolume, "the volume must be 0.01 to 100 in steps of 0.01")
+	}
 	o, err := c.venue.Close(r, r.Reference)
 	if err != nil {
 		return connector.Rejected(connector.InvalidVolume, err.Error())

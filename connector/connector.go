@@ -9,8 +9,8 @@ import (
 type Env struct {
 	Params      Params
 	Credentials Credentials
-	// RateBudget is the calls per second left for your code: half of the
-	// manifest's rate limit; the other half goes to the platform's calls.
+	// RateBudget is the manifest's rate limit: the broker calls per second that
+	// all your methods together may make, reads and orders.
 	RateBudget int
 	Net        Net
 }

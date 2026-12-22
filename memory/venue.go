@@ -19,6 +19,7 @@ import (
 var (
 	ErrUnknownSymbol = errors.New("unknown symbol")
 	ErrNoPosition    = errors.New("no such position, or the volume is too large")
+	ErrStops         = errors.New("an order that only reduces a position takes no stops")
 )
 
 // Order is an order as the Venue keeps it.
@@ -30,6 +31,11 @@ type Order struct {
 	Kind       connector.OrderKind
 	Volume     connector.Decimal
 	Price      *connector.Decimal
+	StopPrice  *connector.Decimal
+	SL         *connector.Decimal
+	TP         *connector.Decimal
+	TIF        connector.TimeInForce
+	ExpiresAt  time.Time // with GTD
 	State      connector.OrderState
 	Created    time.Time
 	Executions []connector.Execution
@@ -45,7 +51,8 @@ type Options struct {
 }
 
 // Venue is a tiny broker: market orders fill at once, other orders rest until
-// they are cancelled. It is safe for concurrent use.
+// they are cancelled or expire (Day after 24 hours) and never fill, so one with
+// IOC or FOK is cancelled at once. It is safe for concurrent use.
 type Venue struct {
 	netting bool
 	balance connector.Decimal
@@ -94,10 +101,20 @@ func (v *Venue) Submit(r connector.OrderRequest, reference string) (Order, error
 	if !known {
 		return Order{}, fmt.Errorf("%w %s", ErrUnknownSymbol, r.Symbol)
 	}
-	o := v.newOrder(Order{Reference: reference, Symbol: r.Symbol, Side: r.Side, Kind: r.Kind, Volume: r.Volume, Price: r.Price})
-	if r.Kind == connector.Market {
+	if i := v.position(r.Symbol); v.netting && r.Kind == connector.Market && i >= 0 && v.positions[i].Side != r.Side &&
+		r.Volume.Cmp(v.positions[i].Volume) <= 0 && (r.SL != nil || r.TP != nil) {
+		return Order{}, ErrStops
+	}
+	o := v.newOrder(Order{Reference: reference, Symbol: r.Symbol, Side: r.Side, Kind: r.Kind, Volume: r.Volume,
+		Price: r.Price, StopPrice: r.StopPrice, SL: r.SL, TP: r.TP, TIF: r.TIF, ExpiresAt: r.ExpiresAt})
+	switch {
+	case r.Kind == connector.Market:
 		x := v.execute(o, q)
 		o.PositionID = v.open(o, x, r.SL, r.TP)
+	case r.TIF == connector.IOC || r.TIF == connector.FOK:
+		o.State = connector.StateCancelled
+	case r.TIF == connector.Day:
+		o.ExpiresAt = o.Created.Add(24 * time.Hour)
 	}
 	return o.copy(), nil
 }
@@ -127,6 +144,7 @@ func (v *Venue) Close(r connector.CloseRequest, reference string) (Order, error)
 func (v *Venue) Cancel(orderID string) bool {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	v.expire()
 	for _, o := range v.orders {
 		if o.ID == orderID && o.State == connector.StateWorking {
 			o.State = connector.StateCancelled
@@ -152,6 +170,7 @@ func (v *Venue) SetStops(positionID string, sl, tp *connector.Decimal) bool {
 func (v *Venue) Orders() []Order {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	v.expire()
 	out := make([]Order, len(v.orders))
 	for i, o := range v.orders {
 		out[i] = o.copy()
@@ -202,6 +221,14 @@ func (v *Venue) position(id string) int {
 	return -1
 }
 
+func (v *Venue) expire() {
+	for _, o := range v.orders {
+		if o.State == connector.StateWorking && !o.ExpiresAt.IsZero() && !time.Now().Before(o.ExpiresAt) {
+			o.State = connector.StateExpired
+		}
+	}
+}
+
 func (v *Venue) newOrder(o Order) *Order {
 	o.ID, o.State, o.Created = v.next("O"), connector.StateWorking, time.Now()
 	v.orders = append(v.orders, &o)
@@ -242,6 +269,12 @@ func (v *Venue) open(o *Order, x connector.Execution, sl, tp *connector.Decimal)
 		total := new(big.Rat).Add(old.Volume.Rat(), x.Volume.Rat())
 		cost := new(big.Rat).Add(new(big.Rat).Mul(old.Volume.Rat(), old.Price.Rat()), new(big.Rat).Mul(x.Volume.Rat(), x.Price.Rat()))
 		old.Volume, old.Price = decimal(total), decimal(cost.Quo(cost, total))
+		if sl != nil { // the order's stops replace the position's
+			old.SL = sl
+		}
+		if tp != nil {
+			old.TP = tp
+		}
 		v.deal(o, x, connector.EntryIn)
 	case x.Volume.Cmp(v.positions[i].Volume) <= 0:
 		v.reduce(i, x.Volume)

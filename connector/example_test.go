@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/perkbridge/connector-go/connector"
@@ -15,7 +17,8 @@ import (
 )
 
 // Acme talks to a broker with a small JSON API. Only the methods that decide
-// about money are shown; the embedded connector stands for the others.
+// about money are shown; the embedded connector stands for the others. Do not
+// embed one in yours: the compiler would no longer tell you what is missing.
 type Acme struct {
 	connector.Connector
 	url   string
@@ -44,42 +47,65 @@ func (o acmeOrder) executions() []connector.Execution {
 	return out
 }
 
+// acmeError is the broker's own answer that it did not do something.
+type acmeError struct {
+	Status  int    `json:"-"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func (e *acmeError) Error() string {
+	return strings.TrimSpace(fmt.Sprintf("HTTP %d %s %s", e.Status, e.Code, e.Message))
+}
+
 // do sends one request. http.DefaultTransport honours HTTPS_PROXY, and ctx
 // ends before the call's deadline.
-func (a *Acme) do(ctx context.Context, method, path string, in, out any) (int, error) {
+func (a *Acme) do(ctx context.Context, method, path string, in, out any) error {
 	body, err := json.Marshal(in)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	req, err := http.NewRequestWithContext(ctx, method, a.url+path, bytes.NewReader(body))
 	if err != nil {
-		return 0, err
+		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+a.token.Reveal())
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode == http.StatusTooManyRequests {
 		connector.NoteRateLimited(ctx, 2*time.Second)
 	}
 	if res.StatusCode != http.StatusOK {
-		return res.StatusCode, fmt.Errorf("HTTP %d", res.StatusCode)
+		e := &acmeError{Status: res.StatusCode}
+		_ = json.NewDecoder(http.MaxBytesReader(nil, res.Body, 1<<12)).Decode(e) // a proxy's error page is not JSON
+		return e
 	}
-	return res.StatusCode, json.NewDecoder(http.MaxBytesReader(nil, res.Body, 1<<20)).Decode(out)
+	return json.NewDecoder(http.MaxBytesReader(nil, res.Body, 1<<20)).Decode(out)
 }
 
 func (a *Acme) Place(ctx context.Context, r connector.OrderRequest) connector.Outcome {
+	// This connector sends plain market orders. What it does not send it must
+	// refuse: a stop loss that is dropped in silence costs money.
+	if r.Kind != connector.Market || r.SL != nil || r.TP != nil {
+		return connector.Rejected(connector.RejectOther, "only market orders without stops are supported")
+	}
 	var o acmeOrder
-	status, err := a.do(ctx, http.MethodPost, "/orders", map[string]any{
+	err := a.do(ctx, http.MethodPost, "/orders", map[string]any{
 		"client_id": r.Reference, // Find searches by it
 		"symbol":    r.Symbol, "side": r.Side, "volume": r.Volume,
+		"time_in_force": r.TIF, // left out, the rest of a partial fill might keep working
 	}, &o)
+	var refused *acmeError
 	switch {
-	case status == http.StatusUnprocessableEntity: // the broker's word that there is no order
-		return connector.Rejected(connector.RejectOther, err.Error())
-	case err != nil: // a timeout, a 5xx, a lost connection: the order may exist
+	// only the codes that the broker documents as "no order was made"
+	case errors.As(err, &refused) && refused.Status == http.StatusUnprocessableEntity && refused.Code == "insufficient_funds":
+		return connector.Rejected(connector.NoMoney, err.Error())
+	case errors.As(err, &refused) && refused.Status == http.StatusUnprocessableEntity && refused.Code == "market_closed":
+		return connector.Rejected(connector.MarketClosed, err.Error())
+	case err != nil: // a timeout, a 5xx, a lost connection, "duplicate client_id": the order may exist
 		return connector.Uncertain(err.Error())
 	case o.Status == "filled":
 		return connector.Filled(o.ID, o.executions(), o.PositionID)
@@ -91,10 +117,12 @@ func (a *Acme) Place(ctx context.Context, r connector.OrderRequest) connector.Ou
 
 func (a *Acme) Find(ctx context.Context, reference string, since time.Time) (connector.Found, error) {
 	var orders []acmeOrder
-	if _, err := a.do(ctx, http.MethodGet, "/orders?client_id="+url.QueryEscape(reference), nil, &orders); err != nil {
+	if err := a.do(ctx, http.MethodGet, "/orders?client_id="+url.QueryEscape(reference), nil, &orders); err != nil {
 		return connector.Found{}, err // never an empty Found: that would say "no such order"
 	}
-	// this broker keeps 90 days of orders: do not claim more than that
+	// This broker keeps 90 days of orders: do not claim more than that. The
+	// manifest's window_days must be shorter, for example 85: the platform asks
+	// that far back, and refuses to trade when Find does not reach it.
 	found := connector.Found{CoveredFrom: since}
 	if oldest := time.Now().AddDate(0, 0, -90); oldest.After(since) {
 		found.CoveredFrom = oldest

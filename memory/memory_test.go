@@ -139,12 +139,62 @@ func TestPendingOrdersAndStops(t *testing.T) {
 	}
 }
 
+func TestRestingOrdersKeepEveryField(t *testing.T) {
+	v := NewVenue(Options{})
+	c := New(v, Faults{})
+	r := order("nile-1", connector.Buy, "0.10")
+	r.Kind, r.Price, r.StopPrice = connector.StopLimit, connector.PtrDecimal(d("1.10")), connector.PtrDecimal(d("1.09"))
+	r.SL, r.TP, r.TIF, r.ExpiresAt = connector.PtrDecimal(d("1.05")), connector.PtrDecimal(d("1.20")), connector.GTD, time.Now().Add(time.Hour)
+	c.Place(ctx, r)
+	b, _ := c.Orders(ctx)
+	if len(b.Orders) != 1 {
+		t.Fatalf("%+v", b)
+	}
+	if o := b.Orders[0]; o.StopPrice.String() != "1.09" || o.SL.String() != "1.05" || o.TP.String() != "1.20" || o.TIF != connector.GTD || !o.ExpiresAt.Equal(r.ExpiresAt) {
+		t.Fatalf("%+v", o)
+	}
+
+	for ref, change := range map[string]func(*connector.OrderRequest){
+		"expired":   func(r *connector.OrderRequest) { r.ExpiresAt = time.Now().Add(-time.Second) },
+		"cancelled": func(r *connector.OrderRequest) { r.TIF, r.ExpiresAt = connector.IOC, time.Time{} },
+	} {
+		again := r
+		again.Reference = ref
+		change(&again)
+		if o := c.Place(ctx, again); o.Status() != "uncertain" {
+			t.Errorf("%s: %s", ref, o.Status())
+		}
+		if f, _ := c.Find(ctx, ref, time.Time{}); len(f.Orders) != 1 || string(f.Orders[0].State) != ref {
+			t.Errorf("%s: %+v", ref, f)
+		}
+	}
+	if b, _ = c.Orders(ctx); len(b.Orders) != 1 {
+		t.Fatalf("%+v", b)
+	}
+}
+
+func TestNettingStops(t *testing.T) {
+	v := NewVenue(Options{Netting: true})
+	c := New(v, Faults{})
+	filled(t, c.Place(ctx, order("nile-1", connector.Buy, "0.10")))
+	add := order("nile-2", connector.Buy, "0.10")
+	add.SL = connector.PtrDecimal(d("1.07"))
+	filled(t, c.Place(ctx, add))
+	if p := v.Positions()[0]; p.SL == nil || p.SL.String() != "1.07" || p.Volume.Cmp(d("0.2")) != 0 {
+		t.Fatalf("the stop of the added order was lost: %+v", p)
+	}
+	add.Reference, add.Side = "nile-3", connector.Sell
+	if o := c.Place(ctx, add); o.Status() != "rejected" || len(v.Orders()) != 2 {
+		t.Fatalf("a reducing order with a stop: %s, %d orders", o.Status(), len(v.Orders()))
+	}
+}
+
 func TestRejectionsReachNoVenue(t *testing.T) {
 	v := NewVenue(Options{})
 	c := New(v, Faults{})
 	unknown := order("nile-1", connector.Buy, "0.10")
 	unknown.Symbol = "NOSUCH"
-	for _, r := range []connector.OrderRequest{unknown, order("nile-1", connector.Buy, "0.001"), order("nile-1", connector.Buy, "101")} {
+	for _, r := range []connector.OrderRequest{unknown, order("nile-1", connector.Buy, "0.001"), order("nile-1", connector.Buy, "101"), order("nile-1", connector.Buy, "0.015")} {
 		if o := c.Place(ctx, r); o.Status() != "rejected" {
 			t.Errorf("%+v: %s", r, o.Status())
 		}

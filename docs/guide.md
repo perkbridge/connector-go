@@ -36,30 +36,38 @@ Two things to copy from:
    it and returns the executions, the position ids and `CoveredFrom`, the
    earliest time the search really reached. When the search fails, return the
    error, not an empty `Found`: empty means "no such order". A broker that
-   cannot search by its reference field cannot be a connector.
-3. **No retries inside order methods.** The platform decides whether to send
+   cannot search by its reference field cannot be a connector. The manifest's
+   `window_days` must be a few days **shorter** than the order history your
+   broker keeps: the platform asks that far back, and refuses to open **and
+   close** when `CoveredFrom` is later than what it asked for.
+3. **Never drop a field.** Send every field of a request to the broker, or
+   answer `Rejected` before you send anything. A stop loss, a limit price or a
+   time in force that is left out in silence makes a different order.
+4. **No retries inside order methods.** The platform decides whether to send
    again. Reads may retry inside their deadline.
-4. **Deadlines.** Reads have 1 to 30 s, order methods 5 to 30 s. `ctx` ends
+5. **Deadlines.** Reads have 1 to 30 s, order methods 5 to 30 s. `ctx` ends
    shortly before: pass it to every broker call. An order method that has not
    returned at its deadline, or three such reads in a row, ends the program,
    and the platform starts it again.
-5. **Concurrency.** Up to four reads run at the same time as each other and as
+6. **Concurrency.** Up to four reads run at the same time as each other and as
    one order method. Order methods never run at the same time.
-6. **Money.** `Decimal` for prices, volumes and money, never `float64`. For a
+7. **Money.** `Decimal` for prices, volumes and money, never `float64`. For a
    broker that sends JSON numbers, decode into `json.Number` and pass its text
    to `ParseDecimal`.
-7. **Closing.** `CloseRequest.Side` is the side of the **position**: closing a
+8. **Closing.** `CloseRequest.Side` is the side of the **position**: closing a
    buy position sells. Never let a close open or reverse a position. On a
    netting broker without position ids `PositionID` is empty and the position
    id you report is the symbol.
-8. **Deals.** Return the pages with `NextCursor` always set. Set `Entry`,
-   `Profit` and `Swap` on every deal: the platform never guesses them and its
-   risk engine cannot use the account without them.
-9. **Rate limits.** On an HTTP 429 return a `*RateLimitedError` from a read, or
-   call `NoteRateLimited(ctx, d)`. `Env.RateBudget` is the calls per second
-   left for your code. Return `ErrNotConnected` from a read when the session
-   is down.
-10. **Disconnect** must be quick and safe to call at any time. It is also
+9. **Stops.** In a `ModifyRequest` a nil `SL` or `TP` means unchanged; only
+   `ClearSL` and `ClearTP` remove a stop.
+10. **Deals.** Return the pages with `NextCursor` always set. Set `Entry`,
+    `Profit` and `Swap` on every deal: the platform never guesses them and its
+    risk engine cannot use the account without them.
+11. **Rate limits.** On an HTTP 429 return a `*RateLimitedError` from a read, or
+    call `NoteRateLimited(ctx, d)`. `Env.RateBudget` is the manifest's rate
+    limit: the broker calls per second that all your methods together may make.
+    Return `ErrNotConnected` from a read when the session is down.
+12. **Disconnect** must be quick and safe to call at any time. It is also
     called, for at most 1.5 s, when the platform ends the program.
 
 ## Credentials, parameters and network
