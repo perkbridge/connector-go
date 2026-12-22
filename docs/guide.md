@@ -104,7 +104,11 @@ return []connector.SymbolSchedule{
   summer time is right.
 - **Not sure? Leave it out.** A symbol left out, or with nil `Sessions`, is
   unknown, and the platform refuses new positions under the rules that need
-  it. A wrong table closes positions at the wrong time or not at all.
+  it (and those rules do not close open positions). A wrong table closes positions at the wrong time or not at all.
+- `Schedule` has **2 seconds** to answer, for up to 50 symbols: read the
+  broker's hours when you connect, and compute the answer from memory. Hours
+  you gave before stay in use for up to six hours when a later answer is
+  missing or incomplete.
 - A market that never closes is `{"mon 00:00", "mon 00:00"}` in `UTC`.
 - Currencies are three capital letters. Leave `BaseCurrency` out for shares,
   indices and coins. Automatic news rules cannot use codes such as `USDT`.

@@ -32,6 +32,8 @@ func TestWeekUTC(t *testing.T) {
 		"daily break":     {winter, "America/Chicago", []Hours{{"sun 17:00", "mon 16:00"}, {"mon 17:00", "tue 16:00"}}, Week{{{23 * h, full}}, {{0, 22 * h}, {23 * h, full}}, {{0, 22 * h}}, nil, nil, nil, nil}},
 		"touching":        {winter, "UTC", []Hours{{"mon 08:00", "mon 12:00"}, {"mon 12:00", "mon 16:00"}}, Week{nil, {{8 * h, 16 * h}}, nil, nil, nil, nil, nil}},
 		"never closes":    {winter, "UTC", []Hours{{"mon 00:00", "mon 00:00"}}, Week{all, all, all, all, all, all, all}},
+		"skipped hour":    {time.Date(2026, 3, 8, 1, 0, 0, 0, time.UTC), "America/New_York", []Hours{{"sun 02:30", "sun 03:30"}}, Week{}},
+		"repeated hour":   {time.Date(2026, 11, 1, 1, 0, 0, 0, time.UTC), "America/New_York", []Hours{{"sun 01:30", "sun 03:00"}}, Week{{{19800, 8 * h}}}},
 		"summer time now": {time.Date(2026, 3, 6, 12, 0, 0, 0, time.UTC), "America/New_York", shareHours(), Week{nil, summer, summer, summer, summer, shares, nil}},
 	} {
 		got, err := WeekUTC(tc.now, tc.zone, tc.hours...)

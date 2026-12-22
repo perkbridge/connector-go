@@ -51,7 +51,7 @@ func WeekUTC(now time.Time, zone string, hours ...Hours) (Week, error) {
 		for back := -9; back < 9; back++ {
 			if day := today.AddDate(0, 0, back); day.Weekday() == od {
 				y, m, d := day.Date()
-				spans = append(spans, span{time.Date(y, m, d, oh, om, 0, 0, loc), time.Date(y, m, d+length, ch, cm, 0, 0, loc)})
+				spans = append(spans, span{localUTC(time.Date(y, m, d, oh, om, 0, 0, time.UTC), loc), localUTC(time.Date(y, m, d+length, ch, cm, 0, 0, time.UTC), loc)})
 			}
 		}
 	}
@@ -73,6 +73,21 @@ func WeekUTC(now time.Time, zone string, hours ...Hours) (Week, error) {
 		week[start.Weekday()] = day
 	}
 	return week, nil
+}
+
+// localUTC is the instant of a wall clock time (written as UTC) in loc. A time
+// that a change of summer time skips or repeats is read with the offset before
+// the change, as Python's datetime does.
+func localUTC(wall time.Time, loc *time.Location) time.Time {
+	at := func(near time.Time) time.Time {
+		_, offset := near.In(loc).Zone()
+		return wall.Add(-time.Duration(offset) * time.Second)
+	}
+	before, after := at(wall.Add(-24*time.Hour)), at(wall.Add(24*time.Hour))
+	if !at(before).Equal(before) && at(after).Equal(after) {
+		return after
+	}
+	return before
 }
 
 func localTime(s string) (day time.Weekday, hour, minute int, err error) {
