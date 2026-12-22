@@ -1,0 +1,17 @@
+[
+  {
+    "name": "session request",
+    "payload": "{\"id\":1,\"method\":\"session\",\"deadline_ms\":10000,\"args\":{}}",
+    "frame_hex": "000000397b226964223a312c226d6574686f64223a2273657373696f6e222c22646561646c696e655f6d73223a31303030302c2261726773223a7b7d7d"
+  },
+  {
+    "name": "disconnect response",
+    "payload": "{\"id\":1,\"result\":{}}",
+    "frame_hex": "000000147b226964223a312c22726573756c74223a7b7d7d"
+  },
+  {
+    "name": "unicode in a message",
+    "payload": "{\"id\":2,\"error\":{\"code\":\"venue_error\",\"message\":\"é€\"}}",
+    "frame_hex": "000000397b226964223a322c226572726f72223a7b22636f6465223a2276656e75655f6572726f72222c226d657373616765223a22c3a9e282ac227d7d"
+  }
+]

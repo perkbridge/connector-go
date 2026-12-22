@@ -1,0 +1,206 @@
+[
+  {
+    "reason": "empty modify (no field to change)",
+    "kind": "request",
+    "schema_rejects": true,
+    "raw": "{\"id\":10,\"method\":\"modify\",\"deadline_ms\":15000,\"args\":{\"reference\":\"nile-3k9f2e\",\"target\":{\"kind\":\"position\",\"id\":\"P-1\"}}}"
+  },
+  {
+    "reason": "limit order without a price",
+    "kind": "request",
+    "schema_rejects": true,
+    "raw": "{\"id\":7,\"method\":\"place\",\"deadline_ms\":15000,\"args\":{\"reference\":\"nile-3k9f2a\",\"symbol\":\"EURUSD\",\"side\":\"buy\",\"kind\":\"limit\",\"volume\":\"0.10\",\"tif\":\"ioc\"}}"
+  },
+  {
+    "reason": "gtd order without expires_at",
+    "kind": "request",
+    "schema_rejects": true,
+    "raw": "{\"id\":7,\"method\":\"place\",\"deadline_ms\":15000,\"args\":{\"reference\":\"nile-3k9f2a\",\"symbol\":\"EURUSD\",\"side\":\"buy\",\"kind\":\"market\",\"volume\":\"0.10\",\"tif\":\"gtd\"}}"
+  },
+  {
+    "reason": "volume as a JSON number, not a decimal string",
+    "kind": "request",
+    "schema_rejects": true,
+    "raw": "{\"id\":7,\"method\":\"place\",\"deadline_ms\":15000,\"args\":{\"reference\":\"nile-3k9f2a\",\"symbol\":\"EURUSD\",\"side\":\"buy\",\"kind\":\"market\",\"volume\":0.1,\"tif\":\"ioc\"}}"
+  },
+  {
+    "reason": "unknown field in args",
+    "kind": "request",
+    "schema_rejects": true,
+    "raw": "{\"id\":7,\"method\":\"place\",\"deadline_ms\":15000,\"args\":{\"reference\":\"nile-3k9f2a\",\"symbol\":\"EURUSD\",\"side\":\"buy\",\"kind\":\"market\",\"volume\":\"0.10\",\"tif\":\"ioc\",\"extra\":\"x\"}}"
+  },
+  {
+    "reason": "unknown top-level field",
+    "kind": "request",
+    "schema_rejects": true,
+    "raw": "{\"id\":7,\"method\":\"place\",\"deadline_ms\":15000,\"args\":{\"reference\":\"nile-3k9f2a\",\"symbol\":\"EURUSD\",\"side\":\"buy\",\"kind\":\"market\",\"volume\":\"0.10\",\"tif\":\"ioc\"},\"extra\":1}"
+  },
+  {
+    "reason": "unknown method",
+    "kind": "request",
+    "schema_rejects": true,
+    "raw": "{\"id\":7,\"method\":\"withdraw\",\"deadline_ms\":15000,\"args\":{\"reference\":\"nile-3k9f2a\",\"symbol\":\"EURUSD\",\"side\":\"buy\",\"kind\":\"market\",\"volume\":\"0.10\",\"tif\":\"ioc\"}}"
+  },
+  {
+    "reason": "request id zero",
+    "kind": "request",
+    "schema_rejects": true,
+    "raw": "{\"id\":0,\"method\":\"place\",\"deadline_ms\":15000,\"args\":{\"reference\":\"nile-3k9f2a\",\"symbol\":\"EURUSD\",\"side\":\"buy\",\"kind\":\"market\",\"volume\":\"0.10\",\"tif\":\"ioc\"}}"
+  },
+  {
+    "reason": "mutating call with a 1 s deadline",
+    "kind": "request",
+    "schema_rejects": true,
+    "raw": "{\"id\":7,\"method\":\"place\",\"deadline_ms\":1000,\"args\":{\"reference\":\"nile-3k9f2a\",\"symbol\":\"EURUSD\",\"side\":\"buy\",\"kind\":\"market\",\"volume\":\"0.10\",\"tif\":\"ioc\"}}"
+  },
+  {
+    "reason": "deadline above 30 s",
+    "kind": "request",
+    "schema_rejects": true,
+    "raw": "{\"id\":7,\"method\":\"place\",\"deadline_ms\":30001,\"args\":{\"reference\":\"nile-3k9f2a\",\"symbol\":\"EURUSD\",\"side\":\"buy\",\"kind\":\"market\",\"volume\":\"0.10\",\"tif\":\"ioc\"}}"
+  },
+  {
+    "reason": "reference outside the nile- grammar",
+    "kind": "request",
+    "schema_rejects": true,
+    "raw": "{\"id\":7,\"method\":\"place\",\"deadline_ms\":15000,\"args\":{\"reference\":\"my-own-ref\",\"symbol\":\"EURUSD\",\"side\":\"buy\",\"kind\":\"market\",\"volume\":\"0.10\",\"tif\":\"ioc\"}}"
+  },
+  {
+    "reason": "reference longer than 18 characters",
+    "kind": "request",
+    "schema_rejects": true,
+    "raw": "{\"id\":7,\"method\":\"place\",\"deadline_ms\":15000,\"args\":{\"reference\":\"nile-aaaaaaaaaaaaaaa\",\"symbol\":\"EURUSD\",\"side\":\"buy\",\"kind\":\"market\",\"volume\":\"0.10\",\"tif\":\"ioc\"}}"
+  },
+  {
+    "reason": "time not in UTC Z form",
+    "kind": "request",
+    "schema_rejects": true,
+    "raw": "{\"id\":8,\"method\":\"find\",\"deadline_ms\":10000,\"args\":{\"reference\":\"nile-3k9f2a\",\"since\":\"2026-09-10T00:00:00+02:00\"}}"
+  },
+  {
+    "reason": "credentials sent over the channel",
+    "kind": "request",
+    "schema_rejects": true,
+    "raw": "{\"id\":9,\"method\":\"connect\",\"deadline_ms\":10000,\"args\":{\"rate_budget_per_second\":5,\"credentials\":{\"password\":\"x\"}}}"
+  },
+  {
+    "reason": "response with both result and error",
+    "kind": "response",
+    "schema_rejects": true,
+    "raw": "{\"id\":1,\"result\":{},\"error\":{\"code\":\"internal\",\"message\":\"x\"}}"
+  },
+  {
+    "reason": "response with neither result nor error",
+    "kind": "response",
+    "schema_rejects": true,
+    "raw": "{\"id\":1}"
+  },
+  {
+    "reason": "response error code unknown",
+    "kind": "response",
+    "schema_rejects": true,
+    "raw": "{\"id\":1,\"error\":{\"code\":\"boom\",\"message\":\"x\"}}"
+  },
+  {
+    "reason": "duplicate key in a frame",
+    "kind": "request",
+    "schema_rejects": false,
+    "raw": "{\"id\":1,\"id\":2,\"method\":\"session\",\"deadline_ms\":10000,\"args\":{}}"
+  },
+  {
+    "reason": "trailing bytes after the JSON value",
+    "kind": "request",
+    "schema_rejects": false,
+    "raw": "{\"id\":1,\"method\":\"session\",\"deadline_ms\":10000,\"args\":{}} x"
+  },
+  {
+    "reason": "integer id above 2^53",
+    "kind": "request",
+    "schema_rejects": true,
+    "raw": "{\"id\":9007199254740993,\"method\":\"session\",\"deadline_ms\":10000,\"args\":{}}"
+  },
+  {
+    "reason": "decimal with 33 digits",
+    "kind": "request",
+    "schema_rejects": false,
+    "raw": "{\"id\":7,\"method\":\"place\",\"deadline_ms\":15000,\"args\":{\"reference\":\"nile-3k9f2a\",\"symbol\":\"EURUSD\",\"side\":\"buy\",\"kind\":\"market\",\"volume\":\"111111111111111111111111111111111\",\"tif\":\"ioc\"}}"
+  },
+  {
+    "reason": "symbol with non-ASCII characters",
+    "kind": "request",
+    "schema_rejects": true,
+    "raw": "{\"id\":7,\"method\":\"place\",\"deadline_ms\":15000,\"args\":{\"reference\":\"nile-3k9f2a\",\"symbol\":\"\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\",\"side\":\"buy\",\"kind\":\"market\",\"volume\":\"0.10\",\"tif\":\"ioc\"}}"
+  },
+  {
+    "reason": "a float in a result",
+    "kind": "response",
+    "schema_rejects": false,
+    "raw": "{\"id\":1,\"result\":{\"balance\":1.5}}"
+  },
+  {
+    "reason": "unknown field in a result",
+    "kind": "response",
+    "schema_rejects": false,
+    "raw": "{\"id\":1,\"result\":{\"state\":\"connected\",\"extra\":1}}"
+  },
+  {
+    "reason": "error frame answering a mutating call",
+    "kind": "response",
+    "schema_rejects": false,
+    "raw": "{\"id\":7,\"error\":{\"code\":\"internal\",\"message\":\"boom\"}}"
+  },
+  {
+    "reason": "response id the executor never sent",
+    "kind": "response",
+    "schema_rejects": false,
+    "raw": "{\"id\":999999,\"result\":{}}"
+  },
+  {
+    "reason": "same response id answered twice",
+    "kind": "response",
+    "schema_rejects": false,
+    "raw": "{\"id\":7,\"result\":{}}"
+  },
+  {
+    "reason": "result of the wrong type for the method",
+    "kind": "response",
+    "schema_rejects": false,
+    "raw": "{\"id\":7,\"result\":{\"items\":[]}}"
+  },
+  {
+    "reason": "lone surrogate escape in a string",
+    "kind": "response",
+    "schema_rejects": false,
+    "raw": "{\"id\":1,\"error\":{\"code\":\"internal\",\"message\":\"\\ud800\"}}"
+  },
+  {
+    "reason": "invalid UTF-8 bytes in a string",
+    "kind": "frame",
+    "schema_rejects": false,
+    "frame_hex": "000000167b226964223a312c22726573756c74223a22fffe227d"
+  },
+  {
+    "reason": "length prefix above 1 MiB",
+    "kind": "frame",
+    "schema_rejects": false,
+    "frame_hex": "001000017b7d"
+  },
+  {
+    "reason": "zero length frame",
+    "kind": "frame",
+    "schema_rejects": false,
+    "frame_hex": "00000000"
+  },
+  {
+    "reason": "truncated frame: length 20, 5 bytes",
+    "kind": "frame",
+    "schema_rejects": false,
+    "frame_hex": "000000147b22696422"
+  },
+  {
+    "reason": "UTF-8 BOM before the JSON",
+    "kind": "frame",
+    "schema_rejects": false,
+    "frame_hex": "00000017efbbbf7b226964223a312c22726573756c74223a7b7d7d"
+  }
+]

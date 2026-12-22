@@ -1,0 +1,773 @@
+[
+  {
+    "name": "describe",
+    "method": "describe",
+    "request": {
+      "id": 1,
+      "method": "describe",
+      "deadline_ms": 10000,
+      "args": {}
+    },
+    "response": {
+      "id": 1,
+      "result": {
+        "protocol": "perkbridge.connector.rpc/v1",
+        "sdk": {
+          "language": "python",
+          "version": "0.1.0"
+        },
+        "methods": [
+          "describe",
+          "connect",
+          "session",
+          "disconnect",
+          "account",
+          "symbols",
+          "quotes",
+          "bars",
+          "place",
+          "modify",
+          "cancel",
+          "close",
+          "positions",
+          "orders",
+          "deals",
+          "balance_ops",
+          "find"
+        ]
+      }
+    }
+  },
+  {
+    "name": "describe (go, optional methods left out)",
+    "method": "describe",
+    "request": {
+      "id": 2,
+      "method": "describe",
+      "deadline_ms": 10000,
+      "args": {}
+    },
+    "response": {
+      "id": 2,
+      "result": {
+        "protocol": "perkbridge.connector.rpc/v1",
+        "sdk": {
+          "language": "go",
+          "version": "0.1.0"
+        },
+        "methods": [
+          "describe",
+          "connect",
+          "session",
+          "disconnect",
+          "account",
+          "symbols",
+          "quotes",
+          "place",
+          "cancel",
+          "close",
+          "positions",
+          "orders",
+          "deals",
+          "find"
+        ]
+      }
+    }
+  },
+  {
+    "name": "connect",
+    "method": "connect",
+    "request": {
+      "id": 3,
+      "method": "connect",
+      "deadline_ms": 10000,
+      "args": {
+        "rate_budget_per_second": 5
+      }
+    },
+    "response": {
+      "id": 3,
+      "result": {
+        "state": "connected"
+      }
+    }
+  },
+  {
+    "name": "connect locked",
+    "method": "connect",
+    "request": {
+      "id": 4,
+      "method": "connect",
+      "deadline_ms": 10000,
+      "args": {
+        "rate_budget_per_second": 5
+      }
+    },
+    "response": {
+      "id": 4,
+      "result": {
+        "state": "locked",
+        "reason": "login_refused",
+        "detail": "the broker refused the login"
+      }
+    }
+  },
+  {
+    "name": "session",
+    "method": "session",
+    "request": {
+      "id": 5,
+      "method": "session",
+      "deadline_ms": 10000,
+      "args": {}
+    },
+    "response": {
+      "id": 5,
+      "result": {
+        "state": "reconnecting"
+      }
+    }
+  },
+  {
+    "name": "disconnect",
+    "method": "disconnect",
+    "request": {
+      "id": 6,
+      "method": "disconnect",
+      "deadline_ms": 10000,
+      "args": {}
+    },
+    "response": {
+      "id": 6,
+      "result": {}
+    }
+  },
+  {
+    "name": "account",
+    "method": "account",
+    "request": {
+      "id": 7,
+      "method": "account",
+      "deadline_ms": 10000,
+      "args": {}
+    },
+    "response": {
+      "id": 7,
+      "result": {
+        "login": "123456",
+        "server": "api-demo.acme-fx.example",
+        "trade_mode": "demo",
+        "currency": "USD",
+        "balance": "10000.00",
+        "equity": "10012.50",
+        "margin": "108.50",
+        "trading_allowed": true,
+        "server_time": "2026-12-09T10:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "symbols",
+    "method": "symbols",
+    "request": {
+      "id": 8,
+      "method": "symbols",
+      "deadline_ms": 10000,
+      "args": {}
+    },
+    "response": {
+      "id": 8,
+      "result": {
+        "items": [
+          {
+            "name": "EURUSD",
+            "volume_min": "0.01",
+            "volume_max": "100",
+            "volume_step": "0.01",
+            "tick_size": "0.00001",
+            "digits": 5,
+            "trade_directions": "both",
+            "contract_size": "100000"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "quotes",
+    "method": "quotes",
+    "request": {
+      "id": 9,
+      "method": "quotes",
+      "deadline_ms": 10000,
+      "args": {
+        "symbols": [
+          "EURUSD"
+        ]
+      }
+    },
+    "response": {
+      "id": 9,
+      "result": {
+        "items": [
+          {
+            "symbol": "EURUSD",
+            "bid": "1.08490",
+            "ask": "1.08502",
+            "time": "2026-12-09T10:00:00Z",
+            "data_quality": "fresh"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "bars",
+    "method": "bars",
+    "request": {
+      "id": 10,
+      "method": "bars",
+      "deadline_ms": 10000,
+      "args": {
+        "symbol": "EURUSD",
+        "timeframe": "M15",
+        "start": "2026-12-09T09:00:00Z",
+        "end": "2026-12-09T10:00:00Z"
+      }
+    },
+    "response": {
+      "id": 10,
+      "result": {
+        "items": [
+          {
+            "time": "2026-12-09T09:45:00Z",
+            "open": "1.08470",
+            "high": "1.08520",
+            "low": "1.08460",
+            "close": "1.08500",
+            "volume": "1423"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "place filled",
+    "method": "place",
+    "request": {
+      "id": 11,
+      "method": "place",
+      "deadline_ms": 15000,
+      "args": {
+        "reference": "nile-3k9f2a",
+        "symbol": "EURUSD",
+        "side": "buy",
+        "kind": "market",
+        "volume": "0.10",
+        "sl": "1.08000",
+        "tif": "ioc"
+      }
+    },
+    "response": {
+      "id": 11,
+      "result": {
+        "status": "filled",
+        "order_id": "O-501",
+        "executions": [
+          {
+            "id": "X-77",
+            "volume": "0.10",
+            "price": "1.08500",
+            "time": "2026-12-09T10:00:00Z"
+          }
+        ],
+        "position_id": "P-1001"
+      }
+    }
+  },
+  {
+    "name": "place partially filled",
+    "method": "place",
+    "request": {
+      "id": 12,
+      "method": "place",
+      "deadline_ms": 15000,
+      "args": {
+        "reference": "nile-3k9f2b",
+        "symbol": "EURUSD",
+        "side": "buy",
+        "kind": "limit",
+        "volume": "1.00",
+        "price": "1.08400",
+        "tif": "ioc"
+      }
+    },
+    "response": {
+      "id": 12,
+      "result": {
+        "status": "partially_filled",
+        "order_id": "O-502",
+        "executions": [
+          {
+            "id": "X-78",
+            "volume": "0.40",
+            "price": "1.08500",
+            "time": "2026-12-09T10:00:00Z"
+          }
+        ],
+        "position_id": "P-1002"
+      }
+    }
+  },
+  {
+    "name": "place rejected",
+    "method": "place",
+    "request": {
+      "id": 13,
+      "method": "place",
+      "deadline_ms": 15000,
+      "args": {
+        "reference": "nile-3k9f2c",
+        "symbol": "EURUSD",
+        "side": "sell",
+        "kind": "market",
+        "volume": "0.001",
+        "tif": "ioc"
+      }
+    },
+    "response": {
+      "id": 13,
+      "result": {
+        "status": "rejected",
+        "code": "invalid_volume",
+        "message": "VOLUME_TOO_SMALL: minimum is 0.01"
+      }
+    }
+  },
+  {
+    "name": "place uncertain",
+    "method": "place",
+    "request": {
+      "id": 14,
+      "method": "place",
+      "deadline_ms": 15000,
+      "args": {
+        "reference": "nile-3k9f2d",
+        "symbol": "EURUSD",
+        "side": "buy",
+        "kind": "market",
+        "volume": "0.10",
+        "tif": "ioc"
+      }
+    },
+    "response": {
+      "id": 14,
+      "result": {
+        "status": "uncertain",
+        "reason": "HTTP 504 from the broker; the order may exist"
+      },
+      "meta": {
+        "rate_limited": {
+          "retry_after_ms": 1000
+        }
+      }
+    }
+  },
+  {
+    "name": "modify",
+    "method": "modify",
+    "request": {
+      "id": 15,
+      "method": "modify",
+      "deadline_ms": 15000,
+      "args": {
+        "reference": "nile-3k9f2e",
+        "target": {
+          "kind": "position",
+          "id": "P-1001"
+        },
+        "sl": "1.08100",
+        "tp": null
+      }
+    },
+    "response": {
+      "id": 15,
+      "result": {
+        "status": "uncertain",
+        "reason": "the broker answered accepted, working"
+      }
+    }
+  },
+  {
+    "name": "cancel",
+    "method": "cancel",
+    "request": {
+      "id": 16,
+      "method": "cancel",
+      "deadline_ms": 15000,
+      "args": {
+        "reference": "nile-3k9f2f",
+        "order_id": "O-600"
+      }
+    },
+    "response": {
+      "id": 16,
+      "result": {
+        "status": "rejected",
+        "code": "other",
+        "message": "ORDER_NOT_FOUND"
+      }
+    }
+  },
+  {
+    "name": "close by position",
+    "method": "close",
+    "request": {
+      "id": 17,
+      "method": "close",
+      "deadline_ms": 15000,
+      "args": {
+        "reference": "nile-3k9f2g",
+        "position_id": "P-1001",
+        "symbol": "EURUSD",
+        "side": "buy",
+        "volume": "0.10"
+      }
+    },
+    "response": {
+      "id": 17,
+      "result": {
+        "status": "filled",
+        "order_id": "O-503",
+        "executions": [
+          {
+            "id": "X-79",
+            "volume": "0.10",
+            "price": "1.08510",
+            "time": "2026-12-09T10:00:00Z"
+          }
+        ],
+        "position_id": "P-1001"
+      }
+    }
+  },
+  {
+    "name": "close netting (no position id)",
+    "method": "close",
+    "request": {
+      "id": 18,
+      "method": "close",
+      "deadline_ms": 15000,
+      "args": {
+        "reference": "nile-3k9f2h",
+        "symbol": "EURUSD",
+        "side": "sell",
+        "volume": "0.05"
+      }
+    },
+    "response": {
+      "id": 18,
+      "result": {
+        "status": "filled",
+        "order_id": "O-504",
+        "executions": [
+          {
+            "id": "X-80",
+            "volume": "0.05",
+            "price": "1.08500",
+            "time": "2026-12-09T10:00:00Z"
+          }
+        ],
+        "position_id": "EURUSD"
+      }
+    }
+  },
+  {
+    "name": "positions",
+    "method": "positions",
+    "request": {
+      "id": 19,
+      "method": "positions",
+      "deadline_ms": 10000,
+      "args": {}
+    },
+    "response": {
+      "id": 19,
+      "result": {
+        "items": [
+          {
+            "id": "P-1001",
+            "symbol": "EURUSD",
+            "side": "buy",
+            "volume": "0.10",
+            "price": "1.08500",
+            "sl": "1.08000",
+            "opened_at": "2026-12-09T10:00:00Z",
+            "reference": "nile-3k9f2a"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "orders",
+    "method": "orders",
+    "request": {
+      "id": 20,
+      "method": "orders",
+      "deadline_ms": 10000,
+      "args": {}
+    },
+    "response": {
+      "id": 20,
+      "result": {
+        "complete": true,
+        "orders": [
+          {
+            "id": "O-700",
+            "symbol": "EURUSD",
+            "side": "buy",
+            "kind": "limit",
+            "volume": "0.10",
+            "price": "1.07000",
+            "tif": "gtc",
+            "created_at": "2026-12-09T10:00:00Z",
+            "reference": "nile-3k9f2i"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "orders incomplete",
+    "method": "orders",
+    "request": {
+      "id": 21,
+      "method": "orders",
+      "deadline_ms": 10000,
+      "args": {}
+    },
+    "response": {
+      "id": 21,
+      "result": {
+        "complete": false,
+        "orders": []
+      }
+    }
+  },
+  {
+    "name": "deals",
+    "method": "deals",
+    "request": {
+      "id": 22,
+      "method": "deals",
+      "deadline_ms": 10000,
+      "args": {
+        "since": "2026-12-01T00:00:00Z"
+      }
+    },
+    "response": {
+      "id": 22,
+      "result": {
+        "deals": [
+          {
+            "id": "X-77",
+            "order_id": "O-501",
+            "position_id": "P-1001",
+            "symbol": "EURUSD",
+            "side": "buy",
+            "volume": "0.10",
+            "price": "1.08500",
+            "time": "2026-12-09T10:00:00Z",
+            "fee": "-0.35",
+            "reference": "nile-3k9f2a"
+          }
+        ],
+        "next_cursor": "c-91",
+        "has_more": true,
+        "history_from": "2026-09-10T00:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "deals next page",
+    "method": "deals",
+    "request": {
+      "id": 23,
+      "method": "deals",
+      "deadline_ms": 10000,
+      "args": {
+        "since": "2026-12-01T00:00:00Z",
+        "cursor": "c-91"
+      }
+    },
+    "response": {
+      "id": 23,
+      "result": {
+        "deals": [],
+        "next_cursor": "c-91",
+        "has_more": false
+      }
+    }
+  },
+  {
+    "name": "balance_ops",
+    "method": "balance_ops",
+    "request": {
+      "id": 24,
+      "method": "balance_ops",
+      "deadline_ms": 10000,
+      "args": {
+        "since": "2026-12-01T00:00:00Z"
+      }
+    },
+    "response": {
+      "id": 24,
+      "result": {
+        "source": "statement",
+        "complete": true,
+        "covered_from": "2026-09-10T00:00:00Z",
+        "complete_until": "2026-12-09T09:00:00Z",
+        "pending": {
+          "amount": "25.00",
+          "time": "2026-12-09T09:30:00Z"
+        },
+        "ops": [
+          {
+            "id": "B-1",
+            "time": "2026-12-02T08:00:00Z",
+            "kind": "interest",
+            "amount": "-0.12",
+            "currency": "USD"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "find filled",
+    "method": "find",
+    "request": {
+      "id": 25,
+      "method": "find",
+      "deadline_ms": 10000,
+      "args": {
+        "reference": "nile-3k9f2a",
+        "since": "2026-09-10T00:00:00Z"
+      }
+    },
+    "response": {
+      "id": 25,
+      "result": {
+        "covered_from": "2026-09-10T00:00:00Z",
+        "orders": [
+          {
+            "id": "O-501",
+            "reference": "nile-3k9f2a",
+            "state": "filled",
+            "executions": [
+              {
+                "id": "X-77",
+                "volume": "0.10",
+                "price": "1.08500",
+                "time": "2026-12-09T10:00:00Z"
+              }
+            ],
+            "position_ids": [
+              "P-1001"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "find nothing",
+    "method": "find",
+    "request": {
+      "id": 26,
+      "method": "find",
+      "deadline_ms": 10000,
+      "args": {
+        "reference": "nile-neversent",
+        "since": "2026-09-10T00:00:00Z"
+      }
+    },
+    "response": {
+      "id": 26,
+      "result": {
+        "covered_from": "2026-09-10T00:00:00Z",
+        "orders": []
+      }
+    }
+  },
+  {
+    "name": "find rejected",
+    "method": "find",
+    "request": {
+      "id": 27,
+      "method": "find",
+      "deadline_ms": 10000,
+      "args": {
+        "reference": "nile-3k9f2c",
+        "since": "2026-09-10T00:00:00Z"
+      }
+    },
+    "response": {
+      "id": 27,
+      "result": {
+        "covered_from": "2026-09-10T00:00:00Z",
+        "orders": [
+          {
+            "id": "O-9",
+            "reference": "nile-3k9f2c",
+            "state": "rejected",
+            "executions": [],
+            "message": "VOLUME_TOO_SMALL"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "read error",
+    "method": "positions",
+    "request": {
+      "id": 28,
+      "method": "positions",
+      "deadline_ms": 10000,
+      "args": {}
+    },
+    "response": {
+      "id": 28,
+      "error": {
+        "code": "not_connected",
+        "message": "the broker session is down"
+      },
+      "meta": {
+        "rate_limited": {
+          "retry_after_ms": 2000
+        }
+      }
+    }
+  },
+  {
+    "name": "unsupported optional method",
+    "method": "balance_ops",
+    "request": {
+      "id": 29,
+      "method": "balance_ops",
+      "deadline_ms": 10000,
+      "args": {
+        "since": "2026-12-01T00:00:00Z"
+      }
+    },
+    "response": {
+      "id": 29,
+      "error": {
+        "code": "unsupported_method",
+        "message": "balance_ops is not implemented"
+      }
+    }
+  }
+]
