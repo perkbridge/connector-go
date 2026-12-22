@@ -331,12 +331,12 @@ type OrderState string
 
 // Order states.
 const (
-	Working              OrderState = "working"
+	StateWorking         OrderState = "working"
 	StateFilled          OrderState = "filled"
 	StatePartiallyFilled OrderState = "partially_filled"
-	Cancelled            OrderState = "cancelled"
+	StateCancelled       OrderState = "cancelled"
 	StateRejected        OrderState = "rejected"
-	Expired              OrderState = "expired"
+	StateExpired         OrderState = "expired"
 )
 
 // FoundOrder is an order found by its reference. PositionIDs are the

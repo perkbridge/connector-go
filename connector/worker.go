@@ -8,6 +8,7 @@ import (
 	"log"
 	"net"
 	"os"
+	"reflect"
 	"runtime/debug"
 	"sync"
 	"time"
@@ -32,6 +33,9 @@ const (
 	// answer; ctx ends this much earlier.
 	answerMargin   = 500 * time.Millisecond
 	exitDisconnect = 1500 * time.Millisecond
+	// lastAnswerWait is how long the final answer may wait for a platform that
+	// has stopped reading.
+	lastAnswerWait = 500 * time.Millisecond
 )
 
 // errRestart ends a worker whose connector no longer returns in time: the
@@ -104,6 +108,7 @@ type worker struct {
 	lastMut chan struct{} // closed when the mutating call before the next one is over
 	misses  int           // reads in a row that had not returned at their deadline
 	fatal   error         // why the worker ends itself
+	closing bool          // the channel is over
 
 	margin    time.Duration
 	exitLimit time.Duration
@@ -124,10 +129,29 @@ func newWorker(conn io.ReadWriteCloser, c Connector, params Params, creds Creden
 
 func (w *worker) redact(s string) string { return redact(s, w.secrets) }
 
+// checkOptional refuses a connector with an optional method of the wrong
+// signature: it would otherwise count as left out without a word.
+func (w *worker) checkOptional() error {
+	t := reflect.TypeOf(w.c)
+	for name, m := range map[string]string{"Bars": "bars", "BalanceOps": "balance_ops", "Modify": "modify"} {
+		if f, has := t.MethodByName(name); has && !w.methods[m] {
+			return fmt.Errorf("the connector's method %s has the wrong signature: %v", name, f.Type)
+		}
+	}
+	return nil
+}
+
 func (w *worker) serve() error {
+	if err := w.checkOptional(); err != nil {
+		_ = w.conn.Close()
+		return err
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	err := w.loop(ctx)
+	w.mu.Lock()
+	w.closing = true // a call still waiting its turn is not started any more
+	w.mu.Unlock()
 	_ = w.conn.Close() // the platform sees a broken worker at once
 	w.disconnectOnExit()
 	w.mu.Lock()
@@ -249,8 +273,8 @@ func (c *call) answer(frame map[string]any) {
 }
 
 // expire takes the answer over at the deadline. started says whether the
-// connector was called. For a mutating call the worker is marked as ending in
-// the same step, so that no later mutating call can start.
+// connector was called. For a mutating call that was, the worker is marked as
+// ending in the same step, so that no later mutating call can start.
 func (c *call) expire() (first, started bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -258,7 +282,7 @@ func (c *call) expire() (first, started bool) {
 		return false, c.started
 	}
 	c.answered = true
-	if isMutating(c.req.method) {
+	if c.started && isMutating(c.req.method) {
 		c.w.setFatal(c.req.method + " did not return by its deadline")
 	}
 	return true, c.started
@@ -310,7 +334,12 @@ func (w *worker) uncertain(reason string) map[string]any {
 func (w *worker) dispatch(ctx context.Context, req request) {
 	c := &call{w: w, req: req}
 	if !w.methods[req.method] {
-		c.transmit(errorFrame("unsupported_method", req.method+" is not implemented"))
+		why := req.method + " is not implemented"
+		if isMutating(req.method) { // never an error answer
+			c.transmit(w.uncertain(why + "; nothing was sent"))
+		} else {
+			c.transmit(errorFrame("unsupported_method", why))
+		}
 		return
 	}
 	timer := time.AfterFunc(req.deadline, func() { w.missed(c) })
@@ -327,10 +356,12 @@ func (w *worker) dispatch(ctx context.Context, req request) {
 		go func() {
 			defer close(mine)
 			defer finish()
+			frame := w.uncertain("the connector ended its goroutine")
+			defer func() { c.answer(frame) }() // also after runtime.Goexit
 			if prev != nil {
 				<-prev
 			}
-			c.answer(w.mutate(cctx, c))
+			frame = w.mutate(cctx, c)
 		}()
 		return
 	}
@@ -343,7 +374,9 @@ func (w *worker) dispatch(ctx context.Context, req request) {
 			return // the timer still runs and answers at the deadline
 		}
 		defer finish()
-		c.answer(w.read(cctx, c))
+		frame := errorFrame("venue_error", "the connector ended its goroutine")
+		defer func() { c.answer(frame) }() // also after runtime.Goexit
+		frame = w.read(cctx, c)
 	}()
 }
 
@@ -357,23 +390,33 @@ func (w *worker) missed(c *call) {
 		return
 	}
 	if isMutating(c.req.method) {
-		reason := "the call passed its deadline; it may have reached the broker"
-		if !started {
-			reason = "the call passed its deadline while it waited for another; nothing was sent"
+		if started {
+			w.last(c, w.uncertain("the call passed its deadline; it may have reached the broker"))
+		} else { // the call it waited for has its own deadline
+			c.transmit(w.uncertain("the call passed its deadline while it waited for another; nothing was sent"))
 		}
-		c.transmit(w.uncertain(reason))
-		_ = w.conn.Close()
 		return
 	}
-	c.transmit(errorFrame("venue_error", "deadline exceeded"))
 	w.mu.Lock()
-	w.misses++
+	w.misses++ // before the answer: the next read may end the run
 	over := w.misses >= readMissLimit
 	w.mu.Unlock()
-	if over {
-		w.setFatal(fmt.Sprintf("%d reads in a row did not return by their deadline", readMissLimit))
-		_ = w.conn.Close()
+	late := errorFrame("venue_error", "deadline exceeded")
+	if !over {
+		c.transmit(late)
+		return
 	}
+	w.setFatal(fmt.Sprintf("%d reads in a row did not return by their deadline", readMissLimit))
+	w.last(c, late)
+}
+
+// last sends the final answer and closes the channel, also when the platform
+// has stopped reading.
+func (w *worker) last(c *call, frame map[string]any) {
+	unblock := time.AfterFunc(lastAnswerWait, func() { _ = w.conn.Close() })
+	defer unblock.Stop()
+	c.transmit(frame)
+	_ = w.conn.Close()
 }
 
 // setFatal records why the worker ends itself. Closing the channel then stops
@@ -390,18 +433,18 @@ func (w *worker) setFatal(why string) {
 func (w *worker) ended() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.fatal != nil
+	return w.fatal != nil || w.closing
 }
 
 // mutate runs a mutating call. Whatever goes wrong is uncertain, never an
 // error answer.
 func (w *worker) mutate(ctx context.Context, c *call) (frame map[string]any) {
-	if w.ended() || !c.begin() {
-		return w.uncertain("the worker is being restarted; nothing was sent")
-	}
 	run, err := w.bindMutating(c.req)
 	if err != nil {
 		return w.uncertain("bad arguments, nothing was sent: " + err.Error())
+	}
+	if ctx.Err() != nil || w.ended() || !c.begin() {
+		return w.uncertain("the worker is ending or the call waited too long; nothing was sent")
 	}
 	defer func() {
 		if p := recover(); p != nil {

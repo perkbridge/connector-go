@@ -20,12 +20,13 @@ import (
 
 func TestDecimal(t *testing.T) {
 	for in, want := range map[string]string{"0": "0", "-1.50": "-1.50", "1.0850": "1.0850", "-0.00": "0.00", "-0": "0",
+		"1e-05": "0.00001", "-1.50E+2": "-150", "2.5e-1": "0.25", "0e5": "0",
 		strings.Repeat("9", 32): strings.Repeat("9", 32)} {
 		if d, err := ParseDecimal(in); err != nil || d.String() != want {
 			t.Errorf("%s: %s, %v", in, d, err)
 		}
 	}
-	for _, bad := range []string{"", "+1", "01", ".5", "1.", "1e5", "NaN", "Infinity", " 1", "1\n", "1,5", "--1", strings.Repeat("9", 33)} {
+	for _, bad := range []string{"", "+1", "01", ".5", "1.", "1e40", "1e-33", "1e", "1e100", "e5", "NaN", "Infinity", " 1", "1\n", "1,5", "--1", strings.Repeat("9", 33)} {
 		if d, err := ParseDecimal(bad); err == nil {
 			t.Errorf("%q parsed as %s", bad, d)
 		}
@@ -79,13 +80,19 @@ func TestASecretNeverPrints(t *testing.T) {
 	c := NewCredentials(map[string]string{"password": "hunter2"})
 	s, _ := c.Get("password")
 	env := Env{Credentials: c}
+	private := struct { // as a connector keeps them
+		s Secret
+		c Credentials
+		e Env
+		p *Secret
+	}{s, c, env, &s}
 	var logs strings.Builder
 	l := slog.New(slog.NewJSONHandler(&logs, nil))
 	l.Info("x", "s", s, "c", c, "p", &s, "env", env)
 	slog.New(slog.NewTextHandler(&logs, nil)).Info("x", "s", s, "c", c, "p", &s, "env", env)
 	all := logs.String()
 	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%d"} {
-		all += fmt.Sprintf(strings.Repeat(verb+" ", 6), s, &s, c, &c, env, struct{ S Secret }{s})
+		all += fmt.Sprintf(strings.Repeat(verb+" ", 8), s, &s, c, &c, env, struct{ S Secret }{s}, private, &private)
 	}
 	for _, leak := range []string{"hunter2", "68756e74657232", "104 117 110", "0x68"} {
 		if strings.Contains(all, leak) {

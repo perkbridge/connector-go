@@ -32,19 +32,27 @@ var vaultPieces = []string{"login_1", "login_2", "login_3", "login_4"}
 
 // Secret is a credential value. Every way of printing it gives "***";
 // [Secret.Reveal] gives the text for the call that needs it.
-type Secret struct{ b []byte }
+//
+// The value is kept in a function: fmt does not call the methods of a Secret
+// in an unexported field, and prints a function as an address only.
+type Secret struct{ reveal func() string }
 
 // NewSecret wraps a value, for tests.
-func NewSecret(s string) Secret { return Secret{b: []byte(s)} }
+func NewSecret(s string) Secret { return Secret{reveal: func() string { return s }} }
 
 // Reveal returns the secret text.
-func (s Secret) Reveal() string { return string(s.b) }
+func (s Secret) Reveal() string {
+	if s.reveal == nil {
+		return ""
+	}
+	return s.reveal()
+}
 
 // Bytes returns a copy of the secret bytes.
-func (s Secret) Bytes() []byte { return append([]byte(nil), s.b...) }
+func (s Secret) Bytes() []byte { return []byte(s.Reveal()) }
 
 // Empty reports whether the secret has no bytes.
-func (s Secret) Empty() bool { return len(s.b) == 0 }
+func (s Secret) Empty() bool { return s.Reveal() == "" }
 
 func (Secret) String() string   { return "***" }
 func (Secret) GoString() string { return "***" }
@@ -120,10 +128,10 @@ func (c Credentials) LogValue() slog.Value { return slog.StringValue(c.String())
 func (c Credentials) secretValues() []string {
 	var out []string
 	for _, s := range c.values {
-		if len(s.b) < 3 || !utf8.Valid(s.b) {
+		v := s.Reveal()
+		if len(v) < 3 || !utf8.ValidString(v) {
 			continue
 		}
-		v := string(s.b)
 		out = append(out, v)
 		// the forms net/http puts into the URL of its errors
 		for _, esc := range []string{url.QueryEscape(v), url.PathEscape(v)} {
@@ -221,7 +229,7 @@ func parseCanonical(data []byte) (map[string]Secret, error) {
 			if err != nil {
 				return nil, err
 			}
-			out[key] = Secret{b: v}
+			out[key] = NewSecret(string(v))
 			if len(out) > maxCredentialFields {
 				return nil, p.fail("more than 32 fields")
 			}

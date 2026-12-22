@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/big"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -19,9 +20,26 @@ var decimalRE = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?$`)
 // no conversion from or to float64.
 type Decimal struct{ text string }
 
-// ParseDecimal reads a decimal like "-1.50" (no exponent, no leading zeros or
-// plus sign, at most 32 digits).
+// exponentRE is a number as many brokers write a small one: 1e-05.
+var exponentRE = regexp.MustCompile(`^(-?(?:0|[1-9][0-9]*)(?:\.([0-9]+))?)[eE]([+-]?[0-9]{1,2})$`)
+
+// ParseDecimal reads a decimal like "-1.50", at most 32 digits, without
+// leading zeros or a plus sign. An exponent as in "1e-05" is written out.
 func ParseDecimal(s string) (Decimal, error) {
+	m := exponentRE.FindStringSubmatch(s)
+	if m == nil || len(s) > 64 {
+		return strictDecimal(s)
+	}
+	exp, _ := strconv.Atoi(m[3])
+	r, ok := new(big.Rat).SetString(s)
+	if !ok {
+		return Decimal{}, fmt.Errorf("%q is not a decimal", s)
+	}
+	return strictDecimal(r.FloatString(max(0, len(m[2])-exp)))
+}
+
+// strictDecimal reads the form of the channel, which has no exponent.
+func strictDecimal(s string) (Decimal, error) {
 	if !decimalRE.MatchString(s) {
 		return Decimal{}, fmt.Errorf("%q is not a decimal like -1.50", clip(s, 64))
 	}

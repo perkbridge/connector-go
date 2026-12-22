@@ -13,7 +13,8 @@
 //     never an error. [Filled] only from the broker's confirmation; a timeout,
 //     a 5xx, a dropped connection or "duplicate client id" is [Uncertain],
 //     never [Rejected]. A panic, a passed deadline or a zero Outcome becomes
-//     uncertain.
+//     uncertain. The SDK cannot catch a panic in a goroutine you start: recover
+//     there yourself, or it ends the program and prints its text unredacted.
 //   - Never retry inside Place or Close: the platform decides whether to send
 //     again, after it searched with Find.
 //   - Write OrderRequest.Reference into the broker's client order id field;

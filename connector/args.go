@@ -73,7 +73,7 @@ func (a *args) enum(name string, allowed ...string) string {
 func (a *args) side() Side { return Side(a.enum("side", "buy", "sell")) }
 
 func (a *args) dec(name string) Decimal {
-	d, err := ParseDecimal(a.str(name))
+	d, err := strictDecimal(a.str(name))
 	if err != nil {
 		a.fail(name, "must be a decimal like -1.50")
 	}

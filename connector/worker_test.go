@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -14,6 +15,8 @@ import (
 )
 
 const placeArgs = `{"reference":"nile-a1","symbol":"EURUSD","side":"buy","kind":"market","volume":"0.10","tif":"ioc"}`
+
+const closeArgs = `{"reference":"nile-a2","symbol":"EURUSD","side":"buy","volume":"0.10","position_id":"P-1"}`
 
 func outcomeOf(t testing.TB, res map[string]any) (status, text string) {
 	t.Helper()
@@ -201,13 +204,8 @@ func TestThreeHungReadsInARowEndTheWorker(t *testing.T) {
 	if res := r.call(5, "session", 1000, "{}"); res["result"] == nil { // resets the count
 		t.Fatal(res)
 	}
-	for i := 6; i <= 8; i++ { // the lanes are full now: these never start
-		r.send(i, "account", 1000, "{}")
-	}
-	for i := 0; i < 3; i++ {
-		if _, ok := r.next(); !ok {
-			t.Fatalf("ended after %d", i)
-		}
+	for i := 6; i <= 8; i++ { // the lanes are full from 7 on: these never start
+		hang(i)
 	}
 	if _, open := r.next(); open {
 		t.Fatal("still open")
@@ -359,5 +357,159 @@ func TestNothingIsLeftOutSilently(t *testing.T) {
 			b, _ := json.Marshal(m)
 			t.Errorf("%s: %d fields: %s", k, len(m), b)
 		}
+	}
+}
+
+// The late return of a hung order frees the lane; the close that waited there
+// must still not start in a worker that is ending.
+func TestAWaitingCloseNeverStartsAfterAMissedDeadline(t *testing.T) {
+	t.Parallel()
+	release := make(chan struct{})
+	var closes atomic.Int32
+	r := newRig(t, &fake{
+		place: func(context.Context, OrderRequest) Outcome { <-release; return Uncertain("late") },
+		close: func(context.Context, CloseRequest) Outcome { closes.Add(1); return Uncertain("x") },
+	}, Credentials{})
+	r.send(1, "place", 5000, placeArgs)
+	r.send(2, "close", 9000, closeArgs)
+	if res, _ := r.next(); res["id"] != 1.0 {
+		t.Fatal(res)
+	}
+	close(release)
+	if err := r.wait(); !errors.Is(err, errRestart) {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if closes.Load() != 0 {
+		t.Fatal("the close was started")
+	}
+}
+
+func TestAWaitingCallNeverStartsAfterTheChannelClosed(t *testing.T) {
+	release, started := make(chan struct{}), make(chan struct{})
+	var closes atomic.Int32
+	r := newRig(t, &fake{
+		place: func(context.Context, OrderRequest) Outcome { close(started); <-release; return Uncertain("late") },
+		close: func(context.Context, CloseRequest) Outcome { closes.Add(1); return Uncertain("x") },
+		disconnect: func(context.Context) error { // the hung order returns meanwhile
+			close(release)
+			time.Sleep(100 * time.Millisecond)
+			return nil
+		},
+	}, Credentials{})
+	r.send(1, "place", 5000, placeArgs)
+	r.send(2, "close", 9000, closeArgs)
+	<-started
+	_ = r.conn.Close()
+	if err := r.wait(); err != nil {
+		t.Fatal(err)
+	}
+	if closes.Load() != 0 {
+		t.Fatal("the close was started")
+	}
+}
+
+// Too little of its deadline is left for a call that waited this long.
+func TestACallWhoseContextEndedWhileItWaitedIsNotStarted(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, &fake{
+		place: func(context.Context, OrderRequest) Outcome {
+			time.Sleep(4700 * time.Millisecond)
+			return Uncertain("first")
+		},
+		close: func(context.Context, CloseRequest) Outcome { panic("started") },
+	}, Credentials{})
+	r.send(1, "place", 9000, placeArgs)
+	r.send(2, "close", 5000, closeArgs)
+	for _, want := range []string{"first", "nothing was sent"} {
+		res, _ := r.next()
+		if _, text := outcomeOf(t, res); !strings.Contains(text, want) {
+			t.Fatal(res)
+		}
+	}
+}
+
+// A call that waited past its own deadline was not sent, says so, and leaves
+// the call before it alone.
+func TestACallThatOnlyWaitedSaysNothingWasSent(t *testing.T) {
+	t.Parallel()
+	release := make(chan struct{})
+	r := newRig(t, &fake{
+		place: func(context.Context, OrderRequest) Outcome { <-release; return Uncertain("first") },
+		close: func(context.Context, CloseRequest) Outcome { panic("started") },
+	}, Credentials{})
+	r.send(1, "place", 9000, placeArgs)
+	r.send(2, "close", 5000, closeArgs)
+	res, _ := r.next()
+	if status, text := outcomeOf(t, res); res["id"] != 2.0 || status != "uncertain" || !strings.Contains(text, "nothing was sent") {
+		t.Fatal(res)
+	}
+	close(release)
+	res, _ = r.next()
+	if _, text := outcomeOf(t, res); res["id"] != 1.0 || text != "first" {
+		t.Fatal(res)
+	}
+}
+
+func TestALateReadIsAnsweredOnce(t *testing.T) {
+	t.Parallel()
+	returned := make(chan struct{})
+	r := newRig(t, &fake{
+		account: func(context.Context) (Account, error) {
+			time.Sleep(1100 * time.Millisecond)
+			defer close(returned)
+			return Account{}, errors.New("late")
+		},
+		session: func(context.Context) (Session, error) { return Session{State: Connected}, nil },
+	}, Credentials{})
+	if _, text := errorOf(t, r.call(1, "account", 1000, "{}")); text != "deadline exceeded" {
+		t.Fatal(text)
+	}
+	<-returned
+	time.Sleep(50 * time.Millisecond) // a second answer would be waiting now
+	if res := r.call(2, "session", 1000, "{}"); res["id"] != 2.0 {
+		t.Fatalf("answered twice: %v", res)
+	}
+}
+
+func TestAMissingModifyIsUncertainAndAMisspeltOneIsRefused(t *testing.T) {
+	r := newRig(t, &fake{}, Credentials{})
+	status, text := outcomeOf(t, r.call(1, "modify", 5000, `{}`))
+	if status != "uncertain" || !strings.Contains(text, "not implemented; nothing was sent") {
+		t.Fatal(status, text)
+	}
+	if err := newRig(t, &wrongModify{}, Credentials{}).wait(); err == nil || !strings.Contains(err.Error(), "Modify has the wrong signature") {
+		t.Fatal(err)
+	}
+}
+
+type wrongModify struct{ fake }
+
+func (*wrongModify) Modify(context.Context, ModifyRequest) error { return nil }
+
+func TestGoexitIsAnswered(t *testing.T) {
+	r := newRig(t, &fake{
+		place:   func(context.Context, OrderRequest) Outcome { runtime.Goexit(); return Outcome{} },
+		account: func(context.Context) (Account, error) { runtime.Goexit(); return Account{}, nil },
+	}, Credentials{})
+	if status, _ := outcomeOf(t, r.call(1, "place", 5000, placeArgs)); status != "uncertain" {
+		t.Fatal(status)
+	}
+	if code, _ := errorOf(t, r.call(2, "account", 1000, "{}")); code != "venue_error" {
+		t.Fatal(code)
+	}
+}
+
+func TestAHungOrderEndsTheWorkerWhenThePlatformStoppedReading(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, &fake{place: func(context.Context, OrderRequest) Outcome { select {} }}, Credentials{})
+	r.send(1, "place", 5000, placeArgs)
+	select { // the answer is never read
+	case err := <-r.done:
+		if !errors.Is(err, errRestart) {
+			t.Fatal(err)
+		}
+	case <-time.After(7 * time.Second):
+		t.Fatal("the worker is still alive")
 	}
 }
