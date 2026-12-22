@@ -49,8 +49,8 @@ Two things to copy from:
    shortly before: pass it to every broker call. An order method that has not
    returned at its deadline, or three such reads in a row, ends the program,
    and the platform starts it again.
-6. **Concurrency.** Up to four reads run at the same time as each other and as
-   one order method. Order methods never run at the same time.
+6. **Concurrency.** Up to four reads, and one `Schedule` beside them, run at
+   the same time as each other and as one order method. Order methods never run at the same time.
 7. **Money.** `Decimal` for prices, volumes and money, never `float64`. For a
    broker that sends JSON numbers, decode into `json.Number` and pass its text
    to `ParseDecimal`.
