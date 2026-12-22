@@ -23,7 +23,9 @@ The rules a connector must keep are in the
 **Start with the [guide](docs/guide.md).** Package [`memory`](memory) is an
 in-memory broker with a complete reference connector.
 
-Status: 0.1.0, in development. The platform does not build Go connectors yet.
+Status: 0.1.0, in development. The platform can build and check Go connectors,
+but its Go runtime image is not published yet; the
+[guide](docs/guide.md#package-and-upload) says how to package one.
 
 ## Develop
 
