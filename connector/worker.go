@@ -29,6 +29,8 @@ const (
 	// readMissLimit: this many reads in a row that had not returned at their
 	// deadline end the worker (ADR-075 D3.10).
 	readMissLimit = 3
+	// methodSchedule is the read with a slot of its own.
+	methodSchedule = "schedule"
 	// answerMargin is the most time kept back from a call's deadline for the
 	// answer; ctx ends this much earlier.
 	answerMargin   = 500 * time.Millisecond
@@ -101,6 +103,7 @@ type worker struct {
 	methods map[string]bool
 
 	lanes chan struct{} // slots of the concurrent reads
+	hours chan struct{} // the one slot of schedule: a hung one takes no read's place
 
 	writeMu sync.Mutex
 
@@ -116,14 +119,14 @@ type worker struct {
 
 func newWorker(conn io.ReadWriteCloser, c Connector, params Params, creds Credentials) *worker {
 	w := &worker{conn: conn, c: c, params: params, creds: creds, secrets: creds.secretValues(),
-		methods: map[string]bool{}, lanes: make(chan struct{}, readLanes),
+		methods: map[string]bool{}, lanes: make(chan struct{}, readLanes), hours: make(chan struct{}, 1),
 		margin: answerMargin, exitLimit: exitDisconnect}
 	for _, m := range allMethods {
 		w.methods[m] = true
 	}
 	_, w.methods["bars"] = c.(BarsProvider)
 	_, w.methods["balance_ops"] = c.(BalanceOpsProvider)
-	_, w.methods["schedule"] = c.(ScheduleProvider)
+	_, w.methods[methodSchedule] = c.(ScheduleProvider)
 	_, w.methods["modify"] = c.(Modifier)
 	return w
 }
@@ -268,7 +271,7 @@ func (c *call) answer(frame map[string]any) {
 	if !first {
 		return
 	}
-	if !isMutating(c.req.method) {
+	if !isMutating(c.req.method) && c.req.method != methodSchedule {
 		c.w.mu.Lock()
 		c.w.misses = 0
 		c.w.mu.Unlock()
@@ -346,6 +349,14 @@ func (w *worker) dispatch(ctx context.Context, req request) {
 		}
 		return
 	}
+	if req.method == methodSchedule {
+		select {
+		case w.hours <- struct{}{}:
+		default:
+			c.transmit(errorFrame("venue_error", "an earlier schedule call has not returned"))
+			return
+		}
+	}
 	timer := time.AfterFunc(req.deadline, func() { w.missed(c) })
 	margin := min(w.margin, req.deadline/10)
 	cctx, cancel := context.WithTimeout(context.WithValue(ctx, callKey{}, c), req.deadline-margin)
@@ -369,17 +380,23 @@ func (w *worker) dispatch(ctx context.Context, req request) {
 		}()
 		return
 	}
+	lanes := w.lanes
+	if req.method == methodSchedule {
+		lanes = w.hours // taken before the timer started
+	}
 	go func() {
-		select {
-		case w.lanes <- struct{}{}:
-			defer func() { <-w.lanes }()
-		case <-cctx.Done():
-			cancel()
-			return // the timer still runs and answers at the deadline
+		if req.method != methodSchedule {
+			select {
+			case lanes <- struct{}{}:
+			case <-cctx.Done():
+				cancel()
+				return // the timer still runs and answers at the deadline
+			}
 		}
 		defer finish()
 		frame := errorFrame("venue_error", "the connector ended its goroutine")
 		defer func() { c.answer(frame) }() // also after runtime.Goexit
+		defer func() { <-lanes }()         // before the answer: the slot is free for the next call
 		frame = w.read(cctx, c)
 	}()
 }
@@ -399,6 +416,10 @@ func (w *worker) missed(c *call) {
 		} else { // the call it waited for has its own deadline
 			c.transmit(w.uncertain("the call passed its deadline while it waited for another; nothing was sent"))
 		}
+		return
+	}
+	if c.req.method == methodSchedule { // it holds only its own slot
+		c.transmit(errorFrame("venue_error", "deadline exceeded"))
 		return
 	}
 	w.mu.Lock()
@@ -590,7 +611,7 @@ func (w *worker) bindRead(req request) (readCall, error) {
 		run = one(w, wireBalanceOps, func(ctx context.Context) (BalanceOps, error) {
 			return w.c.(BalanceOpsProvider).BalanceOps(ctx, since)
 		})
-	case "schedule":
+	case methodSchedule:
 		names := a.symbols(maxSchedules)
 		run = list(w, maxSchedules, wireSchedule, func(ctx context.Context) ([]SymbolSchedule, error) {
 			return w.c.(ScheduleProvider).Schedule(ctx, names)

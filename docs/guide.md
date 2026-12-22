@@ -107,8 +107,9 @@ return []connector.SymbolSchedule{
   it (and those rules do not close open positions). A wrong table closes positions at the wrong time or not at all.
 - `Schedule` has **2 seconds** to answer, for up to 50 symbols: read the
   broker's hours when you connect, and compute the answer from memory. Hours
-  you gave before stay in use for up to six hours when a later answer is
-  missing or incomplete.
+  you gave before stay in use for several hours (at most 14) when a later
+  answer is missing or incomplete. While a call has not returned, the next one
+  is answered with an error for you.
 - A market that never closes is `{"mon 00:00", "mon 00:00"}` in `UTC`.
 - Currencies are three capital letters. Leave `BaseCurrency` out for shares,
   indices and coins. Automatic news rules cannot use codes such as `USDT`.
