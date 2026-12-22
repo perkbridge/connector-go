@@ -4,8 +4,9 @@ A connector is the broker part of a trading account on PerkBridge Connect. You
 write one Go type that talks to your broker's API. Risk limits, halts,
 close-only, the order journal and statistics stay with the platform.
 
-> **Status.** The platform cannot build and run Go connectors yet; Python
-> connectors run today. You can write and test one with this SDK now.
+> **Status.** PerkBridge Connect accepts, builds and checks Go connectors. Its Go
+> runtime image is not published yet, so none runs until then. You can write and
+> test one with this SDK now.
 
 ## Start
 
@@ -128,6 +129,25 @@ you make your own `http.Transport`). For FIX or other TCP protocols use
 
 A panic in a method becomes an answer. A panic in a goroutine you start ends
 the program: recover there yourself.
+
+## Package and upload
+
+You upload the **source**, as a zip with these files at its root:
+
+- `connector.yaml`: the manifest, with `language: go`, `go: "1.27"` and
+  `entry: ./cmd/acme-fx`, the folder of your main package.
+- `go.mod` and `go.sum` (`go mod tidy`). `go.mod` requires
+  `github.com/perkbridge/connector-go` and no Go newer than 1.27.5.
+- your `.go` files.
+
+Not accepted: `replace`, `go.work`, `vendor/`, compiled files (`.a`, `.o`,
+`.so`, `.syso`), private modules and cgo.
+
+Your server builds the program when you create the demo check, reaching only
+`proxy.golang.org` and `sum.golang.org`. The demo check records the program's
+SHA-256, and an account of that version runs only that program. It depends on
+the runtime image and the server's CPU type: run the demo check once with each
+image and each CPU type you use.
 
 ## Test it
 
