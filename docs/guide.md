@@ -12,7 +12,7 @@ close-only, the order journal and statistics stay with the platform.
 1. Implement [`connector.Connector`](../connector/connector.go): `Connect`,
    `Session`, `Disconnect`, `Account`, `Symbols`, `Quotes`, `Positions`,
    `Orders`, `Deals`, `Find`, and the order methods `Place`, `Cancel`, `Close`.
-2. Optional: `Bars`, `BalanceOps`, `Modify`. Let the compiler check them, for
+2. Optional: `Bars`, `BalanceOps`, `Schedule`, `Modify`. Let the compiler check them, for
    example `var _ connector.Modifier = (*MyBroker)(nil)`.
 3. Call `connector.Serve(&MyBroker{})` in `main`.
 
@@ -78,6 +78,36 @@ Two things to copy from:
     `Complete: false` when you could not read them all. `Modify` with
     `TargetOrder` changes only what is set. `Find` must also find orders that
     were cancelled or expired, with that state.
+
+## Currencies and trading hours
+
+`Schedule` (`connector.ScheduleProvider`) tells each symbol's currencies and
+weekly trading hours. Without it an account cannot have market-close rules,
+exchange holidays, or news rules with automatic currencies. A connector that
+has it lists `symbol_schedule` under `venue.features` in the manifest.
+
+```go
+week, err := connector.WeekUTC(time.Now(), "America/New_York",
+	connector.Hours{Opens: "sun 17:00", Closes: "fri 17:00"})
+if err != nil {
+	return nil, err
+}
+return []connector.SymbolSchedule{
+	{Symbol: "EURUSD", BaseCurrency: "EUR", ProfitCurrency: "USD", Sessions: &week},
+}, nil
+```
+
+- Take the hours from the broker when it tells them, else from the exchange's
+  published hours. A daily break of more than five minutes counts as a close.
+  Do not add holidays: they come from the account's exchange calendar.
+- `Sessions` is in UTC, Sunday first. Call `WeekUTC` every time, so that
+  summer time is right.
+- **Not sure? Leave it out.** A symbol left out, or with nil `Sessions`, is
+  unknown, and the platform refuses new positions under the rules that need
+  it. A wrong table closes positions at the wrong time or not at all.
+- A market that never closes is `{"mon 00:00", "mon 00:00"}` in `UTC`.
+- Currencies are three capital letters. Leave `BaseCurrency` out for shares,
+  indices and coins. Automatic news rules cannot use codes such as `USDT`.
 
 ## Credentials, parameters and network
 

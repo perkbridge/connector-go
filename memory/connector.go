@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math/big"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -42,6 +43,7 @@ var (
 	_ connector.Connector          = (*Connector)(nil)
 	_ connector.BarsProvider       = (*Connector)(nil)
 	_ connector.BalanceOpsProvider = (*Connector)(nil)
+	_ connector.ScheduleProvider   = (*Connector)(nil)
 	_ connector.Modifier           = (*Connector)(nil)
 )
 
@@ -195,6 +197,26 @@ func (c *Connector) Deals(_ context.Context, since time.Time, cursor string) (co
 // BalanceOps has nothing to report: the balance never moves.
 func (c *Connector) BalanceOps(context.Context, time.Time) (connector.BalanceOps, error) {
 	return connector.BalanceOps{Source: connector.SourceTerminal, Complete: true, CoveredFrom: c.venue.started}, nil
+}
+
+// Schedule answers forex hours for the symbols it has: Sunday to Friday
+// 17:00 New York.
+func (c *Connector) Schedule(_ context.Context, symbols []string) ([]connector.SymbolSchedule, error) {
+	week, err := connector.WeekUTC(time.Now(), "America/New_York", connector.Hours{Opens: "sun 17:00", Closes: "fri 17:00"})
+	if err != nil {
+		return nil, err
+	}
+	specs, err := c.Symbols(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	var out []connector.SymbolSchedule
+	for _, s := range specs {
+		if slices.Contains(symbols, s.Name) && len(s.Name) == 6 {
+			out = append(out, connector.SymbolSchedule{Symbol: s.Name, BaseCurrency: s.Name[:3], ProfitCurrency: s.Name[3:], Sessions: &week})
+		}
+	}
+	return out, nil
 }
 
 // Find searches by the client order id.

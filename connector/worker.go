@@ -44,7 +44,7 @@ var errRestart = errors.New("the worker must be restarted")
 
 var allMethods = []string{
 	"describe", "connect", "session", "disconnect", "account", "symbols", "quotes", "bars",
-	"place", "modify", "cancel", "close", "positions", "orders", "deals", "balance_ops", "find",
+	"place", "modify", "cancel", "close", "positions", "orders", "deals", "balance_ops", "schedule", "find",
 }
 
 func isMutating(method string) bool {
@@ -123,6 +123,7 @@ func newWorker(conn io.ReadWriteCloser, c Connector, params Params, creds Creden
 	}
 	_, w.methods["bars"] = c.(BarsProvider)
 	_, w.methods["balance_ops"] = c.(BalanceOpsProvider)
+	_, w.methods["schedule"] = c.(ScheduleProvider)
 	_, w.methods["modify"] = c.(Modifier)
 	return w
 }
@@ -136,9 +137,9 @@ func (w *worker) checkOptional() error {
 	if t.Kind() != reflect.Pointer { // methods on the pointer would be left out too
 		t = reflect.PointerTo(t)
 	}
-	for name, m := range map[string]string{"Bars": "bars", "BalanceOps": "balance_ops", "Modify": "modify"} {
+	for name, m := range map[string]string{"Bars": "bars", "BalanceOps": "balance_ops", "Schedule": "schedule", "Modify": "modify"} {
 		if f, has := t.MethodByName(name); has && !w.methods[m] {
-			return fmt.Errorf("the connector's method %s has the wrong signature or receiver: %v (see BarsProvider, BalanceOpsProvider and Modifier)", name, f.Type)
+			return fmt.Errorf("the connector's method %s has the wrong signature or receiver: %v (see BarsProvider, BalanceOpsProvider, ScheduleProvider and Modifier)", name, f.Type)
 		}
 	}
 	return nil
@@ -564,7 +565,7 @@ func (w *worker) bindRead(req request) (readCall, error) {
 	case "symbols":
 		run = list(w, maxItems, wireSymbol, w.c.Symbols)
 	case "quotes":
-		names := a.symbols()
+		names := a.symbols(maxQuotes)
 		run = list(w, maxQuotes, wireQuote, func(ctx context.Context) ([]Quote, error) { return w.c.Quotes(ctx, names) })
 	case "bars":
 		symbol, tf := a.name("symbol"), Timeframe(a.enum("timeframe", "M1", "M5", "M15", "M30", "H1", "H4", "D1"))
@@ -588,6 +589,11 @@ func (w *worker) bindRead(req request) (readCall, error) {
 		since := a.time("since")
 		run = one(w, wireBalanceOps, func(ctx context.Context) (BalanceOps, error) {
 			return w.c.(BalanceOpsProvider).BalanceOps(ctx, since)
+		})
+	case "schedule":
+		names := a.symbols(maxSchedules)
+		run = list(w, maxSchedules, wireSchedule, func(ctx context.Context) ([]SymbolSchedule, error) {
+			return w.c.(ScheduleProvider).Schedule(ctx, names)
 		})
 	default: // find
 		ref, since := a.reference(), a.time("since")

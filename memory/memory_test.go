@@ -326,6 +326,7 @@ func TestEveryMethodOverTheChannel(t *testing.T) {
 		{"close", `{"reference":"nile-3","symbol":"EURUSD","side":"buy","volume":"0.10","position_id":"$"}`, "filled"},
 		{"deals", `{"since":"` + since + `"}`, `"entry":"out"`},
 		{"balance_ops", `{"since":"` + since + `"}`, "terminal"},
+		{"schedule", `{"symbols":["GBPUSD","NOPE"]}`, `"profit_currency":"USD"`},
 		{"find", `{"reference":"nile-3","since":"` + since + `"}`, "position_ids"},
 		{"disconnect", "{}", ""},
 	} {

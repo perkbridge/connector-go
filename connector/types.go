@@ -154,6 +154,24 @@ type SymbolSpec struct {
 	PipSize         *Decimal // optional
 }
 
+// TradingSession is one trading session of a weekday, in seconds after
+// midnight UTC; To is at most 86400.
+type TradingSession struct{ From, To int }
+
+// Week holds the trading sessions of the seven weekdays in UTC, Sunday first
+// (index with time.Weekday). WeekUTC builds one from local hours.
+type Week [7][]TradingSession
+
+// SymbolSchedule is the answer of a ScheduleProvider for one symbol. Leave
+// Sessions nil when the hours are not known: an empty Week says "never
+// trades". Leave BaseCurrency out for a share, an index and a coin.
+type SymbolSchedule struct {
+	Symbol         string
+	BaseCurrency   string // optional; needs ProfitCurrency
+	ProfitCurrency string // optional
+	Sessions       *Week  // optional
+}
+
 // DataQuality of a quote.
 type DataQuality string
 
