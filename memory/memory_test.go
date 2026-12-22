@@ -173,6 +173,40 @@ func TestRestingOrdersKeepEveryField(t *testing.T) {
 	}
 }
 
+func TestARestingOrderChangesAndFills(t *testing.T) {
+	v := NewVenue(Options{})
+	c := New(v, Faults{})
+	r := order("nile-1", connector.Buy, "0.10")
+	r.Kind, r.Price, r.StopPrice, r.TIF = connector.StopLimit, connector.PtrDecimal(d("1.10")), connector.PtrDecimal(d("1.09")), connector.GTC
+	r.SL = connector.PtrDecimal(d("1.05"))
+	c.Place(ctx, r)
+	id := v.Orders()[0].ID
+	m := connector.ModifyRequest{TargetKind: connector.TargetOrder, TargetID: id, Price: connector.PtrDecimal(d("1.11")), ClearSL: true, TP: connector.PtrDecimal(d("1.20"))}
+	if o := c.Modify(ctx, m); o.Status() != "uncertain" {
+		t.Fatal(o.Status())
+	}
+	b, _ := c.Orders(ctx)
+	if o := b.Orders[0]; o.Price.String() != "1.11" || o.StopPrice.String() != "1.09" || o.SL != nil || o.TP.String() != "1.20" {
+		t.Fatalf("%+v", o)
+	}
+	if !v.FillOrder(id) || v.FillOrder(id) {
+		t.Fatal("an order fills once")
+	}
+	if b, _ = c.Orders(ctx); len(b.Orders) != 0 {
+		t.Fatalf("%+v", b)
+	}
+	p := v.Positions()
+	if len(p) != 1 || p[0].Price.String() != "1.11" || p[0].SL != nil || p[0].TP.String() != "1.20" || p[0].Reference != "nile-1" {
+		t.Fatalf("%+v", p)
+	}
+	if f, _ := c.Find(ctx, "nile-1", time.Time{}); f.Orders[0].State != connector.StateFilled || f.Orders[0].PositionIDs[0] != p[0].ID {
+		t.Fatalf("%+v", f)
+	}
+	if o := c.Modify(ctx, m); o.Status() != "rejected" {
+		t.Fatal(o.Status())
+	}
+}
+
 func TestNettingStops(t *testing.T) {
 	v := NewVenue(Options{Netting: true})
 	c := New(v, Faults{})

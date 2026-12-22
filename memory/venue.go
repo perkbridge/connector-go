@@ -51,8 +51,8 @@ type Options struct {
 }
 
 // Venue is a tiny broker: market orders fill at once, other orders rest until
-// they are cancelled or expire (Day after 24 hours) and never fill, so one with
-// IOC or FOK is cancelled at once. It is safe for concurrent use.
+// they are cancelled, they expire (Day after 24 hours) or you call FillOrder:
+// quotes never fill them, so one with IOC or FOK is cancelled at once. It is safe for concurrent use.
 type Venue struct {
 	netting bool
 	balance connector.Decimal
@@ -144,14 +144,40 @@ func (v *Venue) Close(r connector.CloseRequest, reference string) (Order, error)
 func (v *Venue) Cancel(orderID string) bool {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	v.expire()
-	for _, o := range v.orders {
-		if o.ID == orderID && o.State == connector.StateWorking {
-			o.State = connector.StateCancelled
-			return true
-		}
+	o := v.working(orderID)
+	if o == nil {
+		return false
 	}
-	return false
+	o.State = connector.StateCancelled
+	return true
+}
+
+// FillOrder executes a working order at its own price, as if the market had
+// reached it, and reports whether there was one.
+func (v *Venue) FillOrder(orderID string) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	o := v.working(orderID)
+	if o == nil || o.Price == nil {
+		return false
+	}
+	x := v.execute(o, quote{*o.Price, *o.Price})
+	o.PositionID = v.open(o, x, o.SL, o.TP)
+	return true
+}
+
+// ChangeOrder changes the prices and stops of a working order and reports
+// whether there was one.
+func (v *Venue) ChangeOrder(r connector.ModifyRequest) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	o := v.working(r.TargetID)
+	if o == nil {
+		return false
+	}
+	o.Price, o.StopPrice = change(o.Price, r.Price, false), change(o.StopPrice, r.StopPrice, false)
+	o.SL, o.TP = change(o.SL, r.SL, r.ClearSL), change(o.TP, r.TP, r.ClearTP)
+	return true
 }
 
 // SetStops changes a position's stops and reports whether there is one.
@@ -219,6 +245,16 @@ func (v *Venue) position(id string) int {
 		}
 	}
 	return -1
+}
+
+func (v *Venue) working(id string) *Order {
+	v.expire()
+	for _, o := range v.orders {
+		if o.ID == id && o.State == connector.StateWorking {
+			return o
+		}
+	}
+	return nil
 }
 
 func (v *Venue) expire() {
