@@ -20,5 +20,6 @@
 //   - Write OrderRequest.Reference into the broker's client order id field;
 //     Find searches by it.
 //   - Money, prices and volumes are [Decimal]; there is no float64 here.
-//   - Never log a credential: [Secret] prints "***", but Reveal gives the text.
+//   - Never log a credential: [Secret] prints "***", but Reveal gives the text
+//     and your own output is not redacted.
 package connector

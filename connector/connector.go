@@ -51,6 +51,12 @@ type Connector interface {
 	Close(ctx context.Context, r CloseRequest) Outcome
 }
 
+// The optional methods. Serve refuses a connector that has a method named Bars,
+// BalanceOps or Modify of another signature, also one that comes from an
+// embedded type. Let the compiler check yours:
+//
+//	var _ connector.Modifier = (*MyBroker)(nil)
+
 // BarsProvider is implemented by a connector that has price history. List
 // "bars" under optional in the manifest.
 type BarsProvider interface {

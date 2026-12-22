@@ -133,9 +133,12 @@ func (w *worker) redact(s string) string { return redact(s, w.secrets) }
 // signature: it would otherwise count as left out without a word.
 func (w *worker) checkOptional() error {
 	t := reflect.TypeOf(w.c)
+	if t.Kind() != reflect.Pointer { // methods on the pointer would be left out too
+		t = reflect.PointerTo(t)
+	}
 	for name, m := range map[string]string{"Bars": "bars", "BalanceOps": "balance_ops", "Modify": "modify"} {
 		if f, has := t.MethodByName(name); has && !w.methods[m] {
-			return fmt.Errorf("the connector's method %s has the wrong signature: %v", name, f.Type)
+			return fmt.Errorf("the connector's method %s has the wrong signature or receiver: %v (see BarsProvider, BalanceOpsProvider and Modifier)", name, f.Type)
 		}
 	}
 	return nil

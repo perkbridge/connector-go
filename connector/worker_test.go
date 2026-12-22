@@ -449,6 +449,10 @@ func TestACallThatOnlyWaitedSaysNothingWasSent(t *testing.T) {
 	if _, text := outcomeOf(t, res); res["id"] != 1.0 || text != "first" {
 		t.Fatal(res)
 	}
+	// and the worker still trades
+	if _, text := outcomeOf(t, r.call(3, "place", 5000, placeArgs)); text != "first" {
+		t.Fatal(text)
+	}
 }
 
 func TestALateReadIsAnsweredOnce(t *testing.T) {
@@ -481,9 +485,16 @@ func TestAMissingModifyIsUncertainAndAMisspeltOneIsRefused(t *testing.T) {
 	if err := newRig(t, &wrongModify{}, Credentials{}).wait(); err == nil || !strings.Contains(err.Error(), "Modify has the wrong signature") {
 		t.Fatal(err)
 	}
+	if err := newRig(t, byValue{&fake{}}, Credentials{}).wait(); err == nil || !strings.Contains(err.Error(), "receiver") {
+		t.Fatal(err)
+	}
 }
 
 type wrongModify struct{ fake }
+
+type byValue struct{ Connector }
+
+func (*byValue) Modify(context.Context, ModifyRequest) Outcome { return Outcome{} }
 
 func (*wrongModify) Modify(context.Context, ModifyRequest) error { return nil }
 
