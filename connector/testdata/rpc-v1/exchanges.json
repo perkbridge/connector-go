@@ -114,6 +114,26 @@
     }
   },
   {
+    "name": "connect close only",
+    "method": "connect",
+    "request": {
+      "id": 31,
+      "method": "connect",
+      "deadline_ms": 10000,
+      "args": {
+        "rate_budget_per_second": 5
+      }
+    },
+    "response": {
+      "id": 31,
+      "result": {
+        "state": "connected",
+        "close_only": "key_can_withdraw",
+        "detail": "make a key without the withdrawal right"
+      }
+    }
+  },
+  {
     "name": "session",
     "method": "session",
     "request": {

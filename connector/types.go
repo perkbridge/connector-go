@@ -96,12 +96,29 @@ const (
 	LeaseExpired     LockReason = "lease_expired"
 )
 
+// CloseOnlyReason says why a login may only close what is open.
+type CloseOnlyReason string
+
+// Close-only reasons.
+const (
+	// KeyCanWithdraw: the key can take money out of the account.
+	KeyCanWithdraw CloseOnlyReason = "key_can_withdraw"
+	// AccountMode: the account uses a leverage, margin or position mode that
+	// the connector does not support.
+	AccountMode CloseOnlyReason = "account_mode"
+)
+
 // Session is the state of the broker session. Reason is set exactly when the
 // state is Locked.
 type Session struct {
 	State  SessionState
 	Reason LockReason
-	Detail string // free text for people, optional
+	// CloseOnly, only with Connected, says that this login may only close what
+	// is open. Say in Detail what the person must change. A login that says so
+	// before its first use is refused; on an account that has run, new orders
+	// are refused and closing keeps working.
+	CloseOnly CloseOnlyReason
+	Detail    string // free text for people, optional
 }
 
 // TradeMode says whether the account trades real money.

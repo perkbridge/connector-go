@@ -287,7 +287,13 @@ func TestAnInvalidAnswerIsAnInternalError(t *testing.T) {
 		"quotes":  {quotes: func(context.Context, []string) ([]Quote, error) { return []Quote{{Symbol: "A", Bid: d, Ask: d}}, nil }},
 		"symbols": {symbols: func(context.Context) ([]SymbolSpec, error) { return []SymbolSpec{{Name: "EUR USD"}}, nil }},
 		"session": {session: func(context.Context) (Session, error) { return Session{State: Locked}, nil }},
-		"deals":   {deals: func(context.Context, time.Time, string) (DealPage, error) { return DealPage{}, nil }},
+		"session while reconnecting": {session: func(context.Context) (Session, error) {
+			return Session{State: Reconnecting, CloseOnly: KeyCanWithdraw}, nil
+		}},
+		"session with another reason": {session: func(context.Context) (Session, error) {
+			return Session{State: Connected, CloseOnly: "other"}, nil
+		}},
+		"deals": {deals: func(context.Context, time.Time, string) (DealPage, error) { return DealPage{}, nil }},
 		"find": {find: func(context.Context, string, time.Time) (Found, error) {
 			return Found{testTime, []FoundOrder{order}}, nil
 		}},
@@ -301,7 +307,8 @@ func TestAnInvalidAnswerIsAnInternalError(t *testing.T) {
 		if args == "" {
 			args = "{}"
 		}
-		code, text := errorOf(t, newRig(t, c, Credentials{}).call(1, name, 1000, args))
+		method, _, _ := strings.Cut(name, " ")
+		code, text := errorOf(t, newRig(t, c, Credentials{}).call(1, method, 1000, args))
 		if code != "internal" || !strings.Contains(text, "the connector's answer is invalid") {
 			t.Errorf("%s: %s %s", name, code, text)
 		}

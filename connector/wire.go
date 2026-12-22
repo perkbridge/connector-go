@@ -179,6 +179,12 @@ func wireSession(s Session, r redactor) (map[string]any, error) {
 	if s.Reason != "" {
 		o.enum("reason", string(s.Reason), "login_refused", "competing_session", "lease_expired")
 	}
+	if s.CloseOnly != "" {
+		if s.State != Connected {
+			o.fail("close_only", "is set only when the state is connected")
+		}
+		o.enum("close_only", string(s.CloseOnly), "key_can_withdraw", "account_mode")
+	}
 	o.optFree("detail", s.Detail, maxMessage)
 	return o.done()
 }
