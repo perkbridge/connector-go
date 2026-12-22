@@ -89,8 +89,8 @@ func (a *Acme) do(ctx context.Context, method, path string, in, out any) error {
 func (a *Acme) Place(ctx context.Context, r connector.OrderRequest) connector.Outcome {
 	// This connector sends plain market orders. What it does not send it must
 	// refuse: a stop loss that is dropped in silence costs money.
-	if r.Kind != connector.Market || r.SL != nil || r.TP != nil {
-		return connector.Rejected(connector.RejectOther, "only market orders without stops are supported")
+	if r.Kind != connector.Market || r.SL != nil || r.TP != nil || r.TIF == connector.GTD {
+		return connector.Rejected(connector.RejectOther, "only market orders without stops or expiry are supported")
 	}
 	var o acmeOrder
 	err := a.do(ctx, http.MethodPost, "/orders", map[string]any{
