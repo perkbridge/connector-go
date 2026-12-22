@@ -69,6 +69,15 @@ Two things to copy from:
     Return `ErrNotConnected` from a read when the session is down.
 12. **Disconnect** must be quick and safe to call at any time. It is also
     called, for at most 1.5 s, when the platform ends the program.
+13. **Pending orders.** `Place` with kind `Limit`, `Stop` or `StopLimit` answers
+    `Uncertain` when the broker accepted the order; the platform finds it by its
+    reference and compares it with `Orders`. `Price` is the order's price, and for
+    `StopLimit` the limit price, with the trigger in `StopPrice`. `Orders` lists
+    **every** resting order of the account with all its fields, `Volume` being what
+    is still open: the platform reads a missing `SL` as "no stop loss". Return
+    `Complete: false` when you could not read them all. `Modify` with
+    `TargetOrder` changes only what is set. `Find` must also find orders that
+    were cancelled or expired, with that state.
 
 ## Credentials, parameters and network
 

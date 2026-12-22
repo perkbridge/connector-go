@@ -251,10 +251,14 @@ func validVolume(v connector.Decimal) bool {
 	return v.Cmp(minVolume) >= 0 && v.Cmp(maxVolume) <= 0 && steps.IsInt()
 }
 
-// Modify changes the stops of a position.
+// Modify changes the stops of a position, or the prices and stops of a working
+// order.
 func (c *Connector) Modify(_ context.Context, r connector.ModifyRequest) connector.Outcome {
-	if r.TargetKind != connector.TargetPosition {
-		return connector.Rejected(connector.RejectOther, "pending orders cannot be changed here")
+	if r.TargetKind == connector.TargetOrder {
+		if c.venue.ChangeOrder(r) {
+			return connector.Uncertain("modified; confirm by reading the book")
+		}
+		return connector.Rejected(connector.RejectOther, "no such working order")
 	}
 	for _, p := range c.venue.Positions() {
 		if p.ID != r.TargetID {
