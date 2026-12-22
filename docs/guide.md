@@ -79,6 +79,18 @@ Two things to copy from:
     `Complete: false` when you could not read them all. `Modify` with
     `TargetOrder` changes only what is set. `Find` must also find orders that
     were cancelled or expired, with that state.
+14. **Keys that can withdraw money.** When the broker tells what the key may do,
+    look in `Connect`, before you return `Connected`, and again in `Session`
+    from time to time (every few minutes, inside your rate budget). For a key
+    that can withdraw or transfer money return
+    `Session{State: Connected, CloseOnly: KeyCanWithdraw, Detail: "..."}` and say
+    in `Detail` what the person must switch off. Do the same with `AccountMode`
+    for a leverage, margin or position mode you do not support. The platform
+    refuses such a login before its first use. On an account that has run, or
+    that holds a position or an order, it refuses new orders and keeps closing
+    possible: keep `Account.TradingAllowed` true as long as the key can close.
+    Leave `CloseOnly` empty again once the person has changed it. This needs a
+    connector image from ADR-085 L5 or later; an older one refuses the session.
 
 ## Currencies and trading hours
 

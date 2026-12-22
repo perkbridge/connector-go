@@ -208,5 +208,17 @@
     "kind": "frame",
     "schema_rejects": false,
     "frame_hex": "00000017efbbbf7b226964223a312c22726573756c74223a7b7d7d"
+  },
+  {
+    "reason": "close_only on a session that is not connected",
+    "kind": "response",
+    "schema_rejects": false,
+    "raw": "{\"id\":5,\"result\":{\"state\":\"reconnecting\",\"close_only\":\"key_can_withdraw\"}}"
+  },
+  {
+    "reason": "unknown close_only reason",
+    "kind": "response",
+    "schema_rejects": false,
+    "raw": "{\"id\":5,\"result\":{\"state\":\"connected\",\"close_only\":\"other\"}}"
   }
 ]
