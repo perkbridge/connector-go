@@ -20,8 +20,10 @@ The rules a connector must keep are in the
 - Honour `ctx` in every method. An order method that has not returned by its
   deadline ends the program, and the platform starts a new one.
 
+**Start with the [guide](docs/guide.md).** Package [`memory`](memory) is an
+in-memory broker with a complete reference connector.
+
 Status: 0.1.0, in development. The platform does not build Go connectors yet.
-The in-memory broker, the reference connector and a full guide come next.
 
 ## Develop
 
