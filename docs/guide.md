@@ -1,0 +1,96 @@
+# Write your own connector (Go)
+
+A connector is the broker part of a trading account on PerkBridge Connect. You
+write one Go type that talks to your broker's API. Risk limits, halts,
+close-only, the order journal and statistics stay with the platform.
+
+> **Status.** The platform cannot build and run Go connectors yet; Python
+> connectors run today. You can write and test one with this SDK now.
+
+## Start
+
+1. Implement [`connector.Connector`](../connector/connector.go): `Connect`,
+   `Session`, `Disconnect`, `Account`, `Symbols`, `Quotes`, `Positions`,
+   `Orders`, `Deals`, `Find`, and the order methods `Place`, `Cancel`, `Close`.
+2. Optional: `Bars`, `BalanceOps`, `Modify`. Let the compiler check them, for
+   example `var _ connector.Modifier = (*MyBroker)(nil)`.
+3. Call `connector.Serve(&MyBroker{})` in `main`.
+
+Two things to copy from:
+
+- [`connector/example_test.go`](../connector/example_test.go): `Place` and
+  `Find` over a broker's HTTP API.
+- [`memory`](../memory): a complete connector over an in-memory broker.
+  [`examples/reference`](../examples/reference/main.go) is its program.
+
+## The rules that matter
+
+1. **Outcomes.** An order method returns `Filled`, `PartiallyFilled`,
+   `Rejected` or `Uncertain`. `Filled` only from the broker's confirmation:
+   "accepted, working" is `Uncertain`. A timeout, a 5xx, a dropped connection
+   and "duplicate client id" are `Uncertain`, **never** `Rejected`. A `Cancel`
+   or `Modify` that worked also answers `Uncertain` ("cancelled; confirm by
+   reading the book"): the platform confirms by its own read.
+2. **The reference.** Put `OrderRequest.Reference` (at most 18 characters)
+   into the broker's own client order id field. `Find` searches the broker by
+   it and returns the executions, the position ids and `CoveredFrom`, the
+   earliest time the search really reached. When the search fails, return the
+   error, not an empty `Found`: empty means "no such order". A broker that
+   cannot search by its reference field cannot be a connector. The manifest's
+   `window_days` must be a few days **shorter** than the order history your
+   broker keeps: the platform asks that far back, and refuses to open **and
+   close** when `CoveredFrom` is later than what it asked for.
+3. **Never drop a field.** Send every field of a request to the broker, or
+   answer `Rejected` before you send anything. A stop loss, a limit price or a
+   time in force that is left out in silence makes a different order.
+4. **No retries inside order methods.** The platform decides whether to send
+   again. Reads may retry inside their deadline.
+5. **Deadlines.** Reads have 1 to 30 s, order methods 5 to 30 s. `ctx` ends
+   shortly before: pass it to every broker call. An order method that has not
+   returned at its deadline, or three such reads in a row, ends the program,
+   and the platform starts it again.
+6. **Concurrency.** Up to four reads run at the same time as each other and as
+   one order method. Order methods never run at the same time.
+7. **Money.** `Decimal` for prices, volumes and money, never `float64`. For a
+   broker that sends JSON numbers, decode into `json.Number` and pass its text
+   to `ParseDecimal`.
+8. **Closing.** `CloseRequest.Side` is the side of the **position**: closing a
+   buy position sells. Never let a close open or reverse a position. On a
+   netting broker without position ids `PositionID` is empty and the position
+   id you report is the symbol.
+9. **Stops.** In a `ModifyRequest` a nil `SL` or `TP` means unchanged; only
+   `ClearSL` and `ClearTP` remove a stop.
+10. **Deals.** Return the pages with `NextCursor` always set. Set `Entry`,
+    `Profit` and `Swap` on every deal: the platform never guesses them and its
+    risk engine cannot use the account without them.
+11. **Rate limits.** On an HTTP 429 return a `*RateLimitedError` from a read, or
+    call `NoteRateLimited(ctx, d)`. `Env.RateBudget` is the manifest's rate
+    limit: the broker calls per second that all your methods together may make.
+    Return `ErrNotConnected` from a read when the session is down.
+12. **Disconnect** must be quick and safe to call at any time. It is also
+    called, for at most 1.5 s, when the platform ends the program.
+
+## Credentials, parameters and network
+
+`Env.Credentials.Reveal("password")` gives a login field, `Env.Params.Get("api_url")`
+a parameter. A `Secret` prints `***`, and the SDK removes secret values from the
+messages it reports. It cannot do that for your own output: never log them.
+
+Outbound connections go through the account's proxy. `net/http` uses it by
+itself (`http.ProxyFromEnvironment`, the default transport; set `Proxy` when
+you make your own `http.Transport`). For FIX or other TCP protocols use
+`Env.Net.OpenConnection(ctx, host, port)` and put TLS on top with
+`tls.Client(conn, &tls.Config{ServerName: host})`.
+
+A panic in a method becomes an answer. A panic in a goroutine you start ends
+the program: recover there yourself.
+
+## Test it
+
+- Call your methods directly, against your broker's **demo** account.
+- `connector.ServeConn` runs the whole channel over a `net.Pipe`; see
+  `memory/memory_test.go` for a small client.
+- `memory.Faults` shows how real connectors go wrong. The platform checks each
+  fill and rejection through your `Find`; what it cannot confirm stays
+  `uncertain`. A connector that lies about its own broker can still defeat the
+  risk engine: run connectors that you wrote or reviewed, on your own accounts.
