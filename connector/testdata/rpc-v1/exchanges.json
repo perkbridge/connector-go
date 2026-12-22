@@ -33,6 +33,7 @@
           "orders",
           "deals",
           "balance_ops",
+          "schedule",
           "find"
         ]
       }
@@ -639,6 +640,130 @@
             "kind": "interest",
             "amount": "-0.12",
             "currency": "USD"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "schedule",
+    "method": "schedule",
+    "request": {
+      "id": 30,
+      "method": "schedule",
+      "deadline_ms": 10000,
+      "args": {
+        "symbols": [
+          "EURUSD",
+          "US500",
+          "DE40"
+        ]
+      }
+    },
+    "response": {
+      "id": 30,
+      "result": {
+        "items": [
+          {
+            "symbol": "EURUSD",
+            "base_currency": "EUR",
+            "profit_currency": "USD",
+            "sessions": [
+              [
+                {
+                  "from": 79200,
+                  "to": 86400
+                }
+              ],
+              [
+                {
+                  "from": 0,
+                  "to": 75600
+                },
+                {
+                  "from": 79200,
+                  "to": 86400
+                }
+              ],
+              [
+                {
+                  "from": 0,
+                  "to": 75600
+                },
+                {
+                  "from": 79200,
+                  "to": 86400
+                }
+              ],
+              [
+                {
+                  "from": 0,
+                  "to": 75600
+                },
+                {
+                  "from": 79200,
+                  "to": 86400
+                }
+              ],
+              [
+                {
+                  "from": 0,
+                  "to": 75600
+                },
+                {
+                  "from": 79200,
+                  "to": 86400
+                }
+              ],
+              [
+                {
+                  "from": 0,
+                  "to": 75600
+                }
+              ],
+              []
+            ]
+          },
+          {
+            "symbol": "US500",
+            "profit_currency": "USD",
+            "sessions": [
+              [],
+              [
+                {
+                  "from": 52200,
+                  "to": 75600
+                }
+              ],
+              [
+                {
+                  "from": 52200,
+                  "to": 75600
+                }
+              ],
+              [
+                {
+                  "from": 52200,
+                  "to": 75600
+                }
+              ],
+              [
+                {
+                  "from": 52200,
+                  "to": 75600
+                }
+              ],
+              [
+                {
+                  "from": 52200,
+                  "to": 75600
+                }
+              ],
+              []
+            ]
+          },
+          {
+            "symbol": "DE40"
           }
         ]
       }

@@ -216,6 +216,39 @@ func wireSymbol(s SymbolSpec, r redactor) (map[string]any, error) {
 	return o.done()
 }
 
+func wireSchedule(s SymbolSchedule, r redactor) (map[string]any, error) {
+	o := newObject("SymbolSchedule", r)
+	o.name("symbol", s.Symbol)
+	if s.BaseCurrency != "" {
+		o.currency("base_currency", s.BaseCurrency)
+	}
+	if s.ProfitCurrency != "" {
+		o.currency("profit_currency", s.ProfitCurrency)
+	} else if s.BaseCurrency != "" {
+		o.fail("profit_currency", "must be set with a base currency")
+	}
+	if s.Sessions == nil {
+		return o.done()
+	}
+	week := make([][]map[string]any, 0, len(s.Sessions))
+	for _, day := range s.Sessions {
+		if len(day) > maxSessions {
+			o.fail("sessions", "must have at most %d sessions a day", maxSessions)
+		}
+		list, prev := make([]map[string]any, 0, len(day)), 0
+		for _, x := range day {
+			if x.From < prev || x.To <= x.From || x.To > secondsOfDay {
+				o.fail("sessions", "must be ascending within the day and not overlap")
+			}
+			prev = x.To
+			list = append(list, map[string]any{"from": x.From, "to": x.To})
+		}
+		week = append(week, list)
+	}
+	o.fields["sessions"] = week
+	return o.done()
+}
+
 func wireQuote(q Quote, r redactor) (map[string]any, error) {
 	o := newObject("Quote", r)
 	o.name("symbol", q.Symbol)

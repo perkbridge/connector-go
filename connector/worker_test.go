@@ -215,6 +215,37 @@ func TestThreeHungReadsInARowEndTheWorker(t *testing.T) {
 	}
 }
 
+func TestAHungScheduleTakesNoPlaceOfTheOtherReads(t *testing.T) {
+	t.Parallel()
+	release := make(chan struct{})
+	c := &fullFake{fake: fake{session: func(context.Context) (Session, error) { return Session{State: Connected}, nil }}}
+	c.schedule = func(context.Context, []string) ([]SymbolSchedule, error) { <-release; return nil, nil }
+	r := newRig(t, c, Credentials{})
+	const asked = `{"symbols":["EURUSD"]}`
+	if _, msg := errorOf(t, r.call(1, "schedule", 1000, asked)); msg != "deadline exceeded" {
+		t.Fatal(msg)
+	}
+	for i := 2; i <= 2+readLanes+readMissLimit; i++ {
+		if _, msg := errorOf(t, r.call(i, "schedule", 5000, asked)); !strings.Contains(msg, "has not returned") {
+			t.Fatal(msg)
+		}
+	}
+	if res := r.call(20, "session", 1000, "{}"); res["result"] == nil {
+		t.Fatal(res)
+	}
+	close(release)
+	for i := 21; ; i++ {
+		res := r.call(i, "schedule", 1000, asked)
+		if res["result"] != nil {
+			break
+		}
+		if i > 200 {
+			t.Fatal(res)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 func TestReadErrors(t *testing.T) {
 	quietLog(t)
 	for name, tc := range map[string]struct {

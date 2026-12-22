@@ -52,7 +52,7 @@ type Connector interface {
 }
 
 // The optional methods. Serve refuses a connector that has a method named Bars,
-// BalanceOps or Modify of another signature, also one that comes from an
+// BalanceOps, Schedule or Modify of another signature, also one that comes from an
 // embedded type. Let the compiler check yours:
 //
 //	var _ connector.Modifier = (*MyBroker)(nil)
@@ -67,6 +67,15 @@ type BarsProvider interface {
 // withdrawals and charges. List "balance_ops" under optional in the manifest.
 type BalanceOpsProvider interface {
 	BalanceOps(ctx context.Context, since time.Time) (BalanceOps, error)
+}
+
+// ScheduleProvider is implemented by a connector that knows its symbols'
+// currencies and weekly trading hours. The market-close rules, exchange
+// holidays and news rules with automatic currencies need it. Leave out a
+// symbol you are not sure of. List "symbol_schedule" under venue.features in
+// the manifest.
+type ScheduleProvider interface {
+	Schedule(ctx context.Context, symbols []string) ([]SymbolSchedule, error)
 }
 
 // Modifier is implemented by a connector that can change stops and pending

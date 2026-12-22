@@ -84,6 +84,12 @@
     "raw": "{\"id\":9,\"method\":\"connect\",\"deadline_ms\":10000,\"args\":{\"rate_budget_per_second\":5,\"credentials\":{\"password\":\"x\"}}}"
   },
   {
+    "reason": "schedule of no symbol",
+    "kind": "request",
+    "schema_rejects": true,
+    "raw": "{\"id\":31,\"method\":\"schedule\",\"deadline_ms\":10000,\"args\":{\"symbols\":[]}}"
+  },
+  {
     "reason": "response with both result and error",
     "kind": "response",
     "schema_rejects": true,

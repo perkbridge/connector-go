@@ -113,18 +113,18 @@ func (a *args) intBetween(name string, lo, hi int64) int64 {
 	return n
 }
 
-func (a *args) symbols() []string {
+func (a *args) symbols(limit int) []string {
 	a.seen["symbols"] = true
 	list, ok := a.m["symbols"].([]any)
-	if !ok || len(list) < 1 || len(list) > maxQuotes {
-		a.fail("symbols", "must be a list of 1 to 500 names")
+	if !ok || len(list) < 1 || len(list) > limit {
+		a.fail("symbols", fmt.Sprintf("must be a list of 1 to %d names", limit))
 		return nil
 	}
 	out := make([]string, 0, len(list))
 	for _, v := range list {
 		s, ok := v.(string)
 		if !ok || !nameRE.MatchString(s) {
-			a.fail("symbols", "must be a list of 1 to 500 names")
+			a.fail("symbols", fmt.Sprintf("must be a list of 1 to %d names", limit))
 			return nil
 		}
 		out = append(out, s)

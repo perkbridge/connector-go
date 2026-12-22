@@ -101,6 +101,7 @@ type fullFake struct {
 	fake
 	bars       func(context.Context, string, Timeframe, time.Time, time.Time) ([]Bar, error)
 	balanceOps func(context.Context, time.Time) (BalanceOps, error)
+	schedule   func(context.Context, []string) ([]SymbolSchedule, error)
 	modify     func(context.Context, ModifyRequest) Outcome
 }
 
@@ -109,6 +110,9 @@ func (f *fullFake) Bars(c context.Context, s string, tf Timeframe, a, b time.Tim
 }
 func (f *fullFake) BalanceOps(c context.Context, t time.Time) (BalanceOps, error) {
 	return f.balanceOps(c, t)
+}
+func (f *fullFake) Schedule(c context.Context, s []string) ([]SymbolSchedule, error) {
+	return f.schedule(c, s)
 }
 func (f *fullFake) Modify(c context.Context, r ModifyRequest) Outcome { return f.modify(c, r) }
 
@@ -344,6 +348,13 @@ func scripted(t testing.TB, method string, args map[string]any, resp goldenRespo
 		f.balanceOps = func(_ context.Context, since time.Time) (BalanceOps, error) {
 			same("since", wire(since))
 			return fromWire[BalanceOps](t, resp.Result), nil
+		}
+	case "schedule":
+		f.schedule = func(_ context.Context, names []string) ([]SymbolSchedule, error) {
+			if len(names) != 3 || names[0] != "EURUSD" || names[2] != "DE40" {
+				t.Errorf("symbols %v", names)
+			}
+			return fromWire[struct{ Items []SymbolSchedule }](t, resp.Result).Items, nil
 		}
 	case "find":
 		f.find = func(_ context.Context, ref string, since time.Time) (Found, error) {
