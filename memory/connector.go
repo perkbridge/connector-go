@@ -108,9 +108,11 @@ func (c *Connector) Symbols(context.Context) ([]connector.SymbolSpec, error) {
 	return out, nil
 }
 
-// Quotes fails on an unknown symbol. This venue's price holds until SetQuote
-// changes it, so it is always of this moment. Over a real broker, pass on the
-// broker's own time of the price and say Fresh only when it is recent.
+// Quotes fails on an unknown symbol. The time of a quote is the time of its
+// last price change, never of this call: an unchanged price keeps its time.
+// Over a real broker, pass on the broker's own time of the last tick, or when
+// it gives none the moment you received the last update that changed bid or
+// ask. A connector that stamps the time of the call can never look stale.
 func (c *Connector) Quotes(_ context.Context, symbols []string) ([]connector.Quote, error) {
 	c.venue.mu.Lock()
 	defer c.venue.mu.Unlock()
@@ -120,7 +122,7 @@ func (c *Connector) Quotes(_ context.Context, symbols []string) ([]connector.Quo
 		if !known {
 			return nil, ErrUnknownSymbol
 		}
-		out = append(out, connector.Quote{Symbol: s, Bid: q.bid, Ask: q.ask, Time: time.Now(), DataQuality: connector.Fresh})
+		out = append(out, connector.Quote{Symbol: s, Bid: q.bid, Ask: q.ask, Time: q.at, DataQuality: connector.Fresh})
 	}
 	return out, nil
 }

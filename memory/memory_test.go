@@ -370,3 +370,31 @@ func TestFaults(t *testing.T) {
 		t.Error(f.CoveredFrom)
 	}
 }
+
+func TestAQuoteKeepsTheTimeOfItsLastPriceChange(t *testing.T) {
+	v := NewVenue(Options{})
+	c := New(v, Faults{})
+	read := func(s string) time.Time {
+		qs, err := c.Quotes(context.Background(), []string{s})
+		if err != nil || len(qs) != 1 {
+			t.Fatal(qs, err)
+		}
+		return qs[0].Time
+	}
+	first := read("EURUSD")
+	time.Sleep(20 * time.Millisecond)
+	if again := read("EURUSD"); !again.Equal(first) {
+		t.Fatalf("an unchanged price moved its time from %s to %s", first, again)
+	}
+	v.SetQuote("EURUSD", d("1.08490"), d("1.08502")) // the same price again is not a change
+	if again := read("EURUSD"); !again.Equal(first) {
+		t.Fatalf("the same price moved the time to %s", again)
+	}
+	v.SetQuote("EURUSD", d("1.08510"), d("1.08522"))
+	if moved := read("EURUSD"); !moved.After(first) {
+		t.Fatalf("a changed price kept the time %s", moved)
+	}
+	if other := read("GBPUSD"); !other.Equal(first) && other.After(first.Add(time.Second)) {
+		t.Fatalf("another symbol's time moved: %s", other)
+	}
+}
