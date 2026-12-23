@@ -92,6 +92,14 @@ Two things to copy from:
     Leave `CloseOnly` empty again once the person has changed it. This needs a
     connector image from ADR-085 L5 or later; an older one refuses the session.
 
+## The time of a quote
+
+`Quote.Time` is the time of the **last price change**: the broker's timestamp of the last tick or, when it
+gives none, the moment your connector received the last update that changed bid or ask. Never the time of
+the call, and a quote whose price did not change keeps its time. PerkBridge counts a change of the time, of
+bid or of ask as a new price and calls a symbol stale when none came for a while (nile ADR-082), so a
+connector that stamps `time.Now()` on every answer would never look stale. The memory connector does it right.
+
 ## Currencies and trading hours
 
 `Schedule` (`connector.ScheduleProvider`) tells each symbol's currencies and

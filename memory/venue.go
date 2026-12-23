@@ -67,7 +67,12 @@ type Venue struct {
 	deals     []connector.Deal
 }
 
-type quote struct{ bid, ask connector.Decimal }
+// quote is a price and the time it last changed (a quote's time is that of its
+// last change, never of the call).
+type quote struct {
+	bid, ask connector.Decimal
+	at       time.Time
+}
 
 // NewVenue returns a Venue that trades EURUSD and GBPUSD.
 func NewVenue(o Options) *Venue {
@@ -90,7 +95,10 @@ func (v *Venue) SetQuote(symbol string, bid, ask connector.Decimal) {
 	if _, known := v.quotes[symbol]; !known {
 		v.symbols = append(v.symbols, symbol)
 	}
-	v.quotes[symbol] = quote{bid, ask}
+	if old, known := v.quotes[symbol]; known && old.bid.Equal(bid) && old.ask.Equal(ask) {
+		return // the same price again is not a change
+	}
+	v.quotes[symbol] = quote{bid, ask, time.Now()}
 }
 
 // Submit accepts an order and stores reference as its client order id.
@@ -161,7 +169,7 @@ func (v *Venue) FillOrder(orderID string) bool {
 	if o == nil || o.Price == nil {
 		return false
 	}
-	x := v.execute(o, quote{*o.Price, *o.Price})
+	x := v.execute(o, quote{bid: *o.Price, ask: *o.Price})
 	o.PositionID = v.open(o, x, o.SL, o.TP)
 	return true
 }

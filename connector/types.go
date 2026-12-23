@@ -199,8 +199,12 @@ const (
 	NoData  DataQuality = "none"
 )
 
-// Quote is the current price of a symbol. An empty DataQuality is refused:
-// say Fresh only when it is.
+// Quote is the current price of a symbol. Time is the time of the last price
+// change: the broker's timestamp of the last tick or, when it gives none, the
+// moment you received the last update that changed Bid or Ask. Never the time
+// of the call: PerkBridge calls a symbol stale when its price and time did not
+// change for a while, so a quote that stamps "now" can never look stale. An
+// empty DataQuality is refused: say Fresh only when it is.
 type Quote struct {
 	Symbol      string
 	Bid         Decimal
